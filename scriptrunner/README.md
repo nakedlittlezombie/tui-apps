@@ -119,8 +119,9 @@ Set `SCRIPTRUNNER_DIR=/path/to/scripts` to temporarily override the folder.
 
 | Key | Action |
 | --- | --- |
+| `i` | Install a script (browse & enter metadata) |
 | `r` | Scan scripts folder |
-| `s` | Open Settings (change scripts folder) |
+| `s` | Open Settings (change scripts folder, theme, transparency) |
 | `c` | Clear output log |
 | `q` | Quit |
 | `Esc` | Cancel open modal |

@@ -197,21 +197,49 @@ Checkbox:focus {
 ConfirmInstallModal,
 SetupDirModal,
 SettingsModal,
-MoveScriptsModal {
+MoveScriptsModal,
+ScriptFilePickerModal,
+InstallScriptModal {
     align: center middle;
 }
 
 #req-modal,
 #setup-modal,
 #settings-modal,
-#move-modal {
+#move-modal,
+#fp-modal,
+#install-modal {
     width: 72;
     max-width: 90%;
     height: auto;
-    max-height: 85%;
+    max-height: 90%;
     border: round $accent;
     background: $surface;
     padding: 1 2;
+}
+
+#install-fields {
+    height: auto;
+    max-height: 22;
+}
+
+#install-fields .modal-label {
+    margin-top: 0;
+}
+
+#fp-path-row {
+    height: 3;
+    margin-bottom: 1;
+}
+
+#fp-path {
+    width: 1fr;
+    margin-right: 1;
+}
+
+#fp-list {
+    height: 14;
+    border: round $border;
 }
 
 #req-modal {
@@ -221,7 +249,9 @@ MoveScriptsModal {
 #req-title,
 #setup-title,
 #settings-title,
-#move-title {
+#move-title,
+#fp-title,
+#install-title {
     text-style: bold;
     color: $accent;
     margin-bottom: 1;
@@ -258,7 +288,9 @@ MoveScriptsModal {
 #req-buttons,
 #setup-buttons,
 #settings-buttons,
-#move-buttons {
+#move-buttons,
+#fp-buttons,
+#install-buttons {
     height: 3;
     margin-top: 1;
     align: right middle;
@@ -267,7 +299,9 @@ MoveScriptsModal {
 #req-buttons Button,
 #setup-buttons Button,
 #settings-buttons Button,
-#move-buttons Button {
+#move-buttons Button,
+#fp-buttons Button,
+#install-buttons Button {
     margin-left: 1;
 }
 
@@ -295,10 +329,16 @@ MoveScriptsModal {
 .-transparent-bg SetupDirModal,
 .-transparent-bg SettingsModal,
 .-transparent-bg MoveScriptsModal,
+.-transparent-bg ScriptFilePickerModal,
+.-transparent-bg InstallScriptModal,
+.-transparent-bg ListView,
+.-transparent-bg ListItem,
 .-transparent-bg #req-modal,
 .-transparent-bg #setup-modal,
 .-transparent-bg #settings-modal,
 .-transparent-bg #move-modal,
+.-transparent-bg #fp-modal,
+.-transparent-bg #install-modal,
 .-transparent-bg Toast,
 .-transparent-bg Button {
     background: ansi_default;

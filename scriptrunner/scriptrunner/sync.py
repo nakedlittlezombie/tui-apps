@@ -108,6 +108,75 @@ def _copy_bundled(target_dir: Path) -> int:
     return copied
 
 
+def _upsert_metadata_header(
+    text: str,
+    *,
+    name: str,
+    description: str,
+    requires: str,
+) -> str:
+    """Insert or replace ``# @name:``, ``# @description:``, ``# @requires:`` lines.
+
+    Preserves a leading shebang line if present.
+    """
+    lines = text.splitlines()
+    shebang = ""
+    if lines and lines[0].startswith("#!"):
+        shebang = lines[0]
+        lines = lines[1:]
+
+    meta_keys = ("@name:", "@description:", "@requires:")
+    cleaned = [
+        ln for ln in lines
+        if not any(ln.lstrip().startswith(f"# {k}") or ln.lstrip().startswith(f"#{k}") for k in meta_keys)
+    ]
+
+    header: list[str] = []
+    if shebang:
+        header.append(shebang)
+    if name.strip():
+        header.append(f"# @name: {name.strip()}")
+    if description.strip():
+        header.append(f"# @description: {description.strip()}")
+    if requires.strip():
+        header.append(f"# @requires: {requires.strip()}")
+
+    combined = header + cleaned
+    return "\n".join(combined) + "\n"
+
+
+def install_local_script(
+    source_path: Path,
+    target_dir: Path,
+    *,
+    filename: str,
+    name: str,
+    description: str,
+    requires: str,
+) -> Path:
+    """Copy a user-selected script into *target_dir* with metadata headers."""
+    src = source_path.expanduser().resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"Script not found: {src}")
+    dst_dir = target_dir.expanduser().resolve()
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    clean_name = Path(filename.strip()).name
+    if not clean_name:
+        raise ValueError("Filename cannot be empty")
+    dest = dst_dir / clean_name
+
+    content = src.read_text(encoding="utf-8", errors="replace")
+    updated = _upsert_metadata_header(
+        content,
+        name=name,
+        description=description,
+        requires=requires,
+    )
+    dest.write_text(updated, encoding="utf-8")
+    os.chmod(dest, os.stat(dest).st_mode | stat.S_IXUSR)
+    return dest
+
+
 def move_scripts(src_dir: Path, dst_dir: Path) -> tuple[int, int]:
     """Move script files (and ``README.md``) from *src_dir* to *dst_dir*.
 

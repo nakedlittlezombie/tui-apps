@@ -21,6 +21,8 @@ from textual.widgets import (
     Header,
     Input,
     Label,
+    ListItem,
+    ListView,
     RichLog,
     Select,
     Static,
@@ -28,8 +30,10 @@ from textual.widgets import (
 
 from . import config, sync
 from .discovery import (
+    SUPPORTED_EXTS,
     Requirement,
     ScriptInfo,
+    _parse_header,
     check_requirements,
     discover_scripts,
     missing_requirements,
@@ -241,6 +245,206 @@ class SettingsModal(ModalScreen[str | None]):
         self.dismiss(None)
 
 
+class ScriptFilePickerModal(ModalScreen[Path | None]):
+    """Browse the filesystem to pick a ``.sh`` or ``.py`` script."""
+
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("escape", "cancel", "Cancel", priority=True),
+    ]
+
+    def __init__(self, start_dir: str = "~") -> None:
+        super().__init__()
+        self._start_dir = start_dir
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="fp-modal"):
+            yield Label("Choose a script (.sh or .py)", id="fp-title")
+            with Horizontal(id="fp-path-row"):
+                yield Input(value=str(Path(self._start_dir).expanduser().resolve()), id="fp-path")
+                yield Button("Go", id="fp-go")
+            yield ListView(id="fp-list")
+            with Horizontal(id="fp-buttons"):
+                yield Button("Cancel", id="fp-cancel")
+                yield Button("Select", id="fp-select", variant="success")
+
+    def on_mount(self) -> None:
+        self._populate(self.query_one("#fp-path", Input).value)
+        listing = self.query_one("#fp-list", ListView)
+        (listing if listing.children else self.query_one("#fp-path", Input)).focus()
+
+    def _populate(self, raw_path: str) -> None:
+        path = Path(raw_path.strip() or "~").expanduser().resolve()
+        if not path.is_dir():
+            self.notify(f"Not a directory: {path}", severity="error")
+            return
+        self.query_one("#fp-path", Input).value = str(path)
+        view = self.query_one("#fp-list", ListView)
+        view.clear()
+        if path.parent != path:
+            view.append(ListItem(Label(".."), name=".."))
+        try:
+            entries = sorted(path.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+        except OSError as e:
+            self.notify(f"Cannot read directory: {e}", severity="error")
+            return
+        for entry in entries:
+            if entry.name.startswith("."):
+                continue
+            if entry.is_dir():
+                view.append(ListItem(Label(f"{entry.name}/"), name=str(entry)))
+            elif entry.suffix.lower() in SUPPORTED_EXTS:
+                view.append(ListItem(Label(entry.name), name=str(entry)))
+        if view.children:
+            view.index = 0
+
+    def _choose_current(self) -> None:
+        val = self.query_one("#fp-path", Input).value.strip()
+        if not val:
+            return
+        p = Path(val).expanduser().resolve()
+        if p.is_file() and p.suffix.lower() in SUPPORTED_EXTS:
+            self.dismiss(p)
+            return
+        self.notify("Select a .sh or .py script file", severity="warning")
+
+    @on(ListView.Selected, "#fp-list")
+    def _selected(self, event: ListView.Selected) -> None:
+        name = event.item.name or ""
+        current = Path(self.query_one("#fp-path", Input).value.strip() or "~").expanduser()
+        if name == "..":
+            self._populate(str(current.parent))
+            return
+        if not name:
+            return
+        p = Path(name)
+        if p.is_dir():
+            self._populate(str(p))
+        elif p.suffix.lower() in SUPPORTED_EXTS:
+            self.dismiss(p)
+
+    @on(ListView.Highlighted, "#fp-list")
+    def _highlighted(self, event: ListView.Highlighted) -> None:
+        if event.item is None:
+            return
+        name = event.item.name or ""
+        if name and name != ".." and Path(name).is_file():
+            self.query_one("#fp-path", Input).value = name
+
+    @on(Button.Pressed, "#fp-go")
+    def _go(self) -> None:
+        self._populate(self.query_one("#fp-path", Input).value)
+
+    @on(Input.Submitted, "#fp-path")
+    def _submitted(self) -> None:
+        p = Path(self.query_one("#fp-path", Input).value.strip() or "~").expanduser()
+        if p.is_file() and p.suffix.lower() in SUPPORTED_EXTS:
+            self.dismiss(p)
+        else:
+            self._populate(str(p))
+
+    @on(Button.Pressed, "#fp-select")
+    def _select(self) -> None:
+        self._choose_current()
+
+    @on(Button.Pressed, "#fp-cancel")
+    def _cancel(self) -> None:
+        self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class InstallScriptModal(ModalScreen[dict[str, str] | None]):
+    """Prompt for script name, description, requirements, and filename."""
+
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("escape", "cancel", "Cancel", priority=True),
+    ]
+
+    def __init__(self, source_path: Path) -> None:
+        super().__init__()
+        self._source = source_path
+        self._meta = _parse_header(source_path)
+
+    def compose(self) -> ComposeResult:
+        default_name = (
+            self._meta.get("name")
+            or self._source.stem.replace("_", " ").replace("-", " ").title()
+        )
+        default_desc = self._meta.get("description", "")
+        default_reqs = self._meta.get("requires", "")
+        default_runner = SUPPORTED_EXTS.get(self._source.suffix.lower(), "bash")
+
+        with Vertical(id="install-modal"):
+            yield Label(f"Install script: {self._source.name}", id="install-title")
+            with VerticalScroll(id="install-fields"):
+                yield Label("Name", classes="modal-label")
+                yield Input(value=default_name, id="install-name")
+                yield Label("Description", classes="modal-label")
+                yield Input(
+                    value=default_desc,
+                    placeholder="Short description shown in ScriptRunner",
+                    id="install-desc",
+                )
+                yield Label(
+                    "Requirements (comma-separated, e.g. jq, pip:requests)",
+                    classes="modal-label",
+                )
+                yield Input(
+                    value=default_reqs,
+                    placeholder="Leave blank if none",
+                    id="install-reqs",
+                )
+                yield Label("Runner", classes="modal-label")
+                yield Select(
+                    [("bash (.sh)", "bash"), ("python (.py)", "python")],
+                    value=default_runner,
+                    id="install-runner",
+                    allow_blank=False,
+                )
+                yield Label("Filename in scripts folder", classes="modal-label")
+                yield Input(value=self._source.name, id="install-filename")
+            with Horizontal(id="install-buttons"):
+                yield Button("Cancel", id="install-cancel")
+                yield Button("Install", id="install-save", variant="success")
+
+    def on_mount(self) -> None:
+        self.query_one("#install-name", Input).focus()
+
+    def _submit(self) -> None:
+        name = self.query_one("#install-name", Input).value.strip()
+        desc = self.query_one("#install-desc", Input).value.strip()
+        reqs = self.query_one("#install-reqs", Input).value.strip()
+        runner = str(self.query_one("#install-runner", Select).value)
+        filename = self.query_one("#install-filename", Input).value.strip()
+        if not name:
+            self.notify("Enter a script name", severity="warning")
+            return
+        if not filename:
+            self.notify("Enter a filename", severity="warning")
+            return
+        expected_ext = ".sh" if runner == "bash" else ".py"
+        if Path(filename).suffix.lower() not in SUPPORTED_EXTS:
+            filename = f"{filename}{expected_ext}"
+        self.dismiss({
+            "name": name,
+            "description": desc,
+            "requires": reqs,
+            "filename": filename,
+        })
+
+    @on(Button.Pressed, "#install-save")
+    def _save(self) -> None:
+        self._submit()
+
+    @on(Button.Pressed, "#install-cancel")
+    def _cancel(self) -> None:
+        self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 class ConfirmInstallModal(ModalScreen[bool]):
     """Prompt the user before installing missing script requirements."""
 
@@ -373,6 +577,7 @@ class ScriptRunnerApp(App):
     SUB_TITLE = "Bash & Python scripts"
 
     BINDINGS: ClassVar[list[Binding]] = [
+        ("i", "install_script", "Install"),
         ("r", "scan_scripts", "Scan"),
         ("s", "open_settings", "Settings"),
         ("c", "clear_output", "Clear"),
@@ -403,6 +608,7 @@ class ScriptRunnerApp(App):
             with Vertical(id="scripts-pane", classes="pane"):
                 with Horizontal(id="scripts-header"):
                     yield Label("Scripts", classes="pane-title")
+                    yield Button("Install", id="btn-install", variant="success")
                     yield Button("Scan", id="btn-scan")
                     yield Button("Settings", id="btn-settings")
                 yield Label(str(self._scripts_dir), id="scripts-dir", classes="pane-sub")
@@ -602,6 +808,10 @@ class ScriptRunnerApp(App):
     def _clear_pressed(self) -> None:
         self.action_clear_output()
 
+    @on(Button.Pressed, "#btn-install")
+    def _install_pressed(self) -> None:
+        self.action_install_script()
+
     @on(Button.Pressed, "#btn-scan")
     def _scan_pressed(self) -> None:
         self.action_scan_scripts()
@@ -609,6 +819,37 @@ class ScriptRunnerApp(App):
     @on(Button.Pressed, "#btn-settings")
     def _settings_pressed(self) -> None:
         self.action_open_settings()
+
+    def action_install_script(self) -> None:
+        if self._busy:
+            self.notify("Wait for the current script to finish", severity="warning")
+            return
+
+        def after_pick(picked: Path | None) -> None:
+            if picked is None:
+                return
+
+            def after_meta(meta: dict[str, str] | None) -> None:
+                if meta is None:
+                    return
+                try:
+                    dest = sync.install_local_script(
+                        picked,
+                        self._scripts_dir,
+                        filename=meta["filename"],
+                        name=meta["name"],
+                        description=meta["description"],
+                        requires=meta["requires"],
+                    )
+                except OSError as e:
+                    self.notify(f"Install failed: {e}", severity="error")
+                    return
+                self._load_scripts()
+                self.notify(f"Installed {dest.name}", title="ScriptRunner")
+
+            self.push_screen(InstallScriptModal(picked), after_meta)
+
+        self.push_screen(ScriptFilePickerModal("~"), after_pick)
 
     def action_clear_output(self) -> None:
         self.query_one("#output-log", RichLog).clear()
