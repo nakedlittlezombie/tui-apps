@@ -57,7 +57,7 @@ class PromptsView(Container):
                 yield Label("Image", classes="pane-title")
                 yield Label("", id="prompt-file", classes="pane-file")
                 yield ImagePreview("No image selected yet", id="prompt-preview")
-            with Vertical(classes="pane pane-right"):
+            with Vertical(classes="pane pane-right pane-text"):
                 yield Label("Generated prompt", classes="pane-title")
                 yield Label("", id="prompt-txt-file", classes="pane-file")
                 yield VerticalScroll(
@@ -74,6 +74,14 @@ class PromptsView(Container):
     @property
     def job_running(self) -> bool:
         return self._busy
+
+    def current_image(self) -> str | None:
+        """Path of the image shown in the preview (for the 'o' binding)."""
+        return self.query_one("#prompt-preview", ImagePreview).current_path
+
+    def toggle_image_focus(self) -> None:
+        """Toggle the image pane to full width, hiding the prompt pane."""
+        self.query_one(".panes").toggle_class("-img-max")
 
     @on(Button.Pressed, "#prompt-browse")
     def _browse(self) -> None:

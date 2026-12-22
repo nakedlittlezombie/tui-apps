@@ -46,7 +46,7 @@ class GenerateView(Container):
             yield ProgressBar(total=100, show_eta=False, id="gen-progress")
             yield Label("idle", id="gen-status", classes="status")
         with Horizontal(classes="panes"):
-            with Vertical(classes="pane"):
+            with Vertical(classes="pane pane-text"):
                 yield Label("Prompt", classes="pane-title")
                 yield Label("", id="gen-file", classes="pane-file")
                 yield VerticalScroll(
@@ -67,6 +67,14 @@ class GenerateView(Container):
     @property
     def job_running(self) -> bool:
         return self._busy
+
+    def current_image(self) -> str | None:
+        """Path of the image shown in the preview (for the 'o' binding)."""
+        return self.query_one("#gen-preview", ImagePreview).current_path
+
+    def toggle_image_focus(self) -> None:
+        """Toggle the image pane to full width, hiding the prompt pane."""
+        self.query_one(".panes").toggle_class("-img-max")
 
     @on(Button.Pressed, "#gen-browse")
     def _browse(self) -> None:

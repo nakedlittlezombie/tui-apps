@@ -1,6 +1,9 @@
 """Main screen: sidebar navigation + view switcher."""
 from __future__ import annotations
 
+import shlex
+import shutil
+import subprocess
 from typing import ClassVar
 
 from textual import on
@@ -10,6 +13,8 @@ from textual.containers import Horizontal, Vertical
 from textual.message import Message
 from textual.screen import Screen
 from textual.widgets import Button, ContentSwitcher, Footer, Header, Label
+
+from .. import config
 
 VIEW_TITLES = {
     "generate": "Generate images",
@@ -33,6 +38,8 @@ class MainScreen(Screen):
         ("g", "show('generate')", "Generate"),
         ("p", "show('prompts')", "Prompts"),
         ("s", "show('settings')", "Settings"),
+        ("o", "open_image", "Open image"),
+        ("f", "toggle_image_focus", "Focus image"),
         ("q", "quit", "Quit"),
     ]
 
@@ -90,3 +97,41 @@ class MainScreen(Screen):
 
     def action_show(self, name: str) -> None:
         self.show_view(name)
+
+    def action_open_image(self) -> None:
+        """Open the active view's current image in an external viewer."""
+        path = self._current_image_path()
+        if not path:
+            self.notify("No image to open yet", severity="warning")
+            return
+        self._open_external(path)
+
+    def action_toggle_image_focus(self) -> None:
+        """Toggle the image pane to full width (hides the text pane)."""
+        toggler = getattr(self._active_run_view(), "toggle_image_focus", None)
+        if toggler is not None:
+            toggler()
+
+    def _active_run_view(self):
+        """The generate/prompts view currently shown, else None."""
+        if self._current not in ("generate", "prompts"):
+            return None
+        return self.query_one(f"#view-{self._current}")
+
+    def _current_image_path(self) -> str | None:
+        getter = getattr(self._active_run_view(), "current_image", None)
+        return getter() if getter is not None else None
+
+    def _open_external(self, path: str) -> None:
+        """Launch the configured viewer on *path* without blocking the TUI."""
+        viewer = (config.load_tui_config().get("viewer") or "xdg-open").strip()
+        cmd = shlex.split(viewer)
+        if not cmd or shutil.which(cmd[0]) is None:
+            self.notify(f"Image viewer not found: {viewer or '(empty)'}",
+                        severity="error")
+            return
+        try:
+            subprocess.Popen([*cmd, path], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError as e:
+            self.notify(f"Could not open image: {e}", severity="error")

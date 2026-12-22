@@ -87,6 +87,9 @@ class SettingsView(VerticalScroll):
                 yield Label("Theme", classes="field-label")
                 yield Select([(t, t) for t in THEME_CHOICES],
                              id="set-theme", allow_blank=False)
+            with Horizontal(classes="field"):
+                yield Label("Image viewer", classes="field-label")
+                yield Input(placeholder="xdg-open", id="set-viewer")
         with Horizontal(classes="save-bar"):
             yield Button("Save", id="settings-save", variant="success")
             yield Button("Reload", id="settings-reload")
@@ -101,7 +104,8 @@ class SettingsView(VerticalScroll):
     def load_values(self) -> None:
         gen = config.load_gen_config()
         prompt = config.load_prompt_config()
-        theme = config.load_tui_config().get("theme", "textual-dark")
+        tui_cfg = config.load_tui_config()
+        theme = tui_cfg.get("theme", "textual-dark")
 
         self.query_one("#set-comfy", Input).value = gen["comfy_url"]
         self.query_one("#set-workflow", Input).value = gen["workflow_path"]
@@ -122,6 +126,8 @@ class SettingsView(VerticalScroll):
             prompt.get("system_prompt", ""))
         self.query_one("#set-theme", Select).value = (
             theme if theme in THEME_CHOICES else "textual-dark")
+        self.query_one("#set-viewer", Input).value = tui_cfg.get(
+            "viewer", config.TUI_DEFAULTS["viewer"])
         self.query_one("#settings-note", Label).update("")
         self._fetch_models(self.query_one("#set-comfy", Input).value.strip())
 
@@ -276,6 +282,11 @@ class SettingsView(VerticalScroll):
         prompt["skill_dir"] = self.query_one(
             "#set-skilldir", Input).value.strip()
         prompt["system_prompt"] = self.query_one("#set-system", TextArea).text
+
+        # --- appearance (TUI) ---
+        tui_cfg = config.load_tui_config()
+        tui_cfg["viewer"] = self.query_one("#set-viewer", Input).value.strip()
+        config.save_tui_config(tui_cfg)
 
         # --- apply what parsed ---
         config.save_gen_config(gen)

@@ -50,6 +50,11 @@ class ImagePreview(Static):
         self._path = path
         self._queue_render()
 
+    @property
+    def current_path(self) -> str | None:
+        """Path of the image currently displayed, or None for placeholder."""
+        return self._path
+
     def _show_placeholder(self, text: str | None = None) -> None:
         self._path = None
         self.add_class("-placeholder")
