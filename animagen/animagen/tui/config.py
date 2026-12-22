@@ -28,7 +28,11 @@ GEN_DEFAULTS: dict[str, Any] = {
     "caption_dir": "",
     "prompt_dir": "",
 }
-TUI_DEFAULTS: dict[str, Any] = {"theme": "textual-dark", "viewer": "xdg-open"}
+TUI_DEFAULTS: dict[str, Any] = {
+    "theme": "textual-dark",
+    "viewer": "xdg-open",
+    "transparent": False,
+}
 
 
 def _read(path: Path) -> dict:

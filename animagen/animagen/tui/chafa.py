@@ -90,9 +90,15 @@ def chafa_available() -> bool:
     return CHAFA is not None
 
 
+def _real_stdout():
+    """Return the original process stdout even if ``sys.stdout`` is redirected."""
+    return sys.__stdout__ if sys.__stdout__ is not None else sys.stdout
+
+
 def kitty_supported() -> bool:
     """Return True when the attached terminal supports Kitty Unicode placeholders."""
-    if not sys.stdout.isatty():
+    out = _real_stdout()
+    if out is None or not out.isatty():
         return False
     if os.environ.get("KITTY_WINDOW_ID") or os.environ.get("KITTY_PID"):
         return True
@@ -123,7 +129,8 @@ def _wrap_apc(seq: str) -> str:
 def _cell_aspect_ratio() -> float:
     """Return terminal cell width/height ratio from ``TIOCGWINSZ`` (default 0.5)."""
     try:
-        packed = fcntl.ioctl(sys.stdout.fileno(), termios.TIOCGWINSZ, b"\x00" * 8)
+        out = _real_stdout()
+        packed = fcntl.ioctl(out.fileno(), termios.TIOCGWINSZ, b"\x00" * 8)
         ws_row, ws_col, ws_xpixel, ws_ypixel = struct.unpack("HHHH", packed)
         if ws_row > 0 and ws_col > 0 and ws_xpixel > 0 and ws_ypixel > 0:
             return (ws_xpixel / ws_col) / (ws_ypixel / ws_row)
@@ -247,7 +254,9 @@ def render_kitty(path: str, max_w: int, max_h: int,
     if proc.returncode != 0 or not proc.stdout:
         return None
 
-    m = re.match(r"^\x1b_G([^;]*)\x1b\\", proc.stdout)
+    # Accept both multi-chunk (\x1b_G<hdr>\x1b\\\x1b_Gm=1;<b64>\x1b\\...)
+    # and single-chunk (\x1b_G<hdr>;<b64>\x1b\\) chafa kitty responses.
+    m = re.match(r"^\x1b_G([^;]*?)(?:;([A-Za-z0-9+/=]*))?\x1b\\", proc.stdout)
     if not m:
         return None
     kv = _parse_kv(m.group(1))
@@ -261,7 +270,8 @@ def render_kitty(path: str, max_w: int, max_h: int,
     if px_w <= 0 or px_h <= 0 or cols < 1 or rows < 1:
         return None
 
-    chunks = re.findall(r"\x1b_Gm=[01];([A-Za-z0-9+/=]*)\x1b\\", proc.stdout)
+    chunks = [m.group(2)] if m.group(2) else []
+    chunks.extend(re.findall(r"\x1b_Gm=[01];([A-Za-z0-9+/=]*)\x1b\\", proc.stdout))
     if not chunks:
         return None
     try:

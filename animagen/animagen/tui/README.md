@@ -78,11 +78,12 @@ defaults); a running job is cancelled cooperatively on quit.
 ## Themes
 
 Settings → Theme offers `textual-dark`, `textual-light`, `nord`, `one-dark`,
-`tokyo-dark`, `gruvbox`, `dracula`, `transparent`. The choice is applied
-immediately and persisted to `~/.config/animagen/tui.json`. (`one-dark` and
-`tokyo-dark` are aliases registered over Textual's built-in `atom-one-dark` /
-`tokyo-night`; `transparent` uses `ansi_default` backgrounds so your terminal's
-transparency and wallpaper show through while keeping truecolor accents.)
+`tokyo-dark`, `gruvbox`, `dracula`. The choice is applied immediately and
+persisted to `~/.config/animagen/tui.json`. (`one-dark` and `tokyo-dark` are
+aliases registered over Textual's built-in `atom-one-dark` / `tokyo-night`.)
+Toggle **Transparent background** in Settings → Appearance to keep the selected
+theme's colors while using `ansi_default` (SGR 49) backgrounds so your
+terminal's transparency and wallpaper show through.
 
 ## Configuration files
 

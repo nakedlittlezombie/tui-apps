@@ -18,41 +18,6 @@ from .views.main import MainScreen
 # User-facing theme names mapped onto built-in themes with different names.
 THEME_ALIASES = {"one-dark": "atom-one-dark", "tokyo-dark": "tokyo-night"}
 
-# True-transparency theme: keeps truecolor accents (so Kitty graphics stay
-# crisp and Button borders stay rounded) while using ansi_default (SGR 49) for
-# every background surface so the terminal's opacity/wallpaper shows through.
-TRANSPARENT_THEME = Theme(
-    name="transparent",
-    primary="#88c0d0",
-    secondary="#81a1c1",
-    warning="#ebcb8b",
-    error="#bf616a",
-    success="#a3be8c",
-    accent="#88c0d0",
-    foreground="#e5e9f0",
-    background="ansi_default",
-    surface="ansi_default",
-    panel="ansi_default",
-    boost="ansi_default",
-    dark=True,
-    ansi=False,
-    variables={
-        "border": "#4c566a",
-        "border-blurred": "#3b4252",
-        "button-foreground": "#e5e9f0",
-        "button-color-foreground": "#e5e9f0",
-        "header-background": "ansi_default",
-        "footer-background": "ansi_default",
-        "footer-key-background": "ansi_default",
-        "footer-description-background": "ansi_default",
-        "scrollbar-background": "ansi_default",
-        "scrollbar-background-hover": "ansi_default",
-        "scrollbar-background-active": "ansi_default",
-        "input-cursor-background": "#88c0d0",
-        "input-cursor-foreground": "#1e222a",
-    },
-)
-
 
 class _ClearNotifications(Message):
     """Internal: drop pending toasts so only the newest one is shown."""
@@ -99,12 +64,13 @@ class AnimagenApp(App):
         for alias, source in THEME_ALIASES.items():
             if alias not in BUILTIN_THEMES:
                 self.register_theme(_alias_theme(source, alias))
-        self.register_theme(TRANSPARENT_THEME)
-        wanted = config.load_tui_config().get("theme", "textual-dark")
+        tui_cfg = config.load_tui_config()
+        wanted = tui_cfg.get("theme", "textual-dark")
         if wanted not in self.available_themes:
             wanted = "textual-dark"
-        self.ansi_color = wanted == "transparent"
+        transparent = bool(tui_cfg.get("transparent", False))
         self.theme = wanted
+        self._set_transparent_state(transparent)
         self.push_screen(MainScreen())
 
     def action_app_view(self, name: str) -> None:
@@ -112,14 +78,24 @@ class AnimagenApp(App):
         if isinstance(screen, MainScreen):
             screen.show_view(name)
 
+    def _set_transparent_state(self, enabled: bool) -> None:
+        # Disable Textual's ANSIToTruecolor filter when transparent so
+        # ansi_default emits real SGR 49 instead of opaque #0c0c0c.
+        self.ansi_color = enabled
+        self.set_class(enabled, "-transparent-bg")
+
     def apply_theme(self, name: str) -> None:
         """Switch theme now and persist it for next launch."""
         if name not in self.available_themes:
             return
-        # Disable Textual's ANSIToTruecolor filter for the transparent theme so
-        # ansi_default emits real SGR 49 instead of opaque #0c0c0c (12, 12, 12).
-        self.ansi_color = name == "transparent"
         self.theme = name
         cfg = config.load_tui_config()
         cfg["theme"] = name
+        config.save_tui_config(cfg)
+
+    def apply_transparent(self, enabled: bool) -> None:
+        """Toggle transparent background over the active theme and persist it."""
+        self._set_transparent_state(enabled)
+        cfg = config.load_tui_config()
+        cfg["transparent"] = bool(enabled)
         config.save_tui_config(cfg)

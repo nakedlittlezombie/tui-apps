@@ -157,7 +157,9 @@ ContentSwitcher#views {
 }
 
 .field {
-    height: 3;
+    height: auto;
+    min-height: 3;
+    margin-top: 1;
     align-vertical: middle;
 }
 
@@ -171,6 +173,23 @@ ContentSwitcher#views {
 .field Input {
     width: 1fr;
     margin-right: 2;
+}
+
+.field Select {
+    width: 1fr;
+    margin-right: 2;
+}
+
+.field Checkbox {
+    height: 1;
+    border: none;
+    padding: 0;
+    background: transparent;
+}
+
+.field Checkbox:focus {
+    border: none;
+    background-tint: transparent;
 }
 
 #set-system {
@@ -269,111 +288,93 @@ Input:focus {
 }
 
 Select {
+    padding: 0;
+    border: none;
+}
+
+Select > SelectCurrent {
     padding: 0 1;
     border: round $border;
 }
 
-Select:focus-within {
+Select:focus-within > SelectCurrent {
     border: round $accent;
 }
 
-/* ---- transparent theme (true terminal default background via ansi_default) ---- */
+/* ---- transparent background toggle (uses active theme's own colors) ---- */
 
-.-theme-transparent Screen,
-.-theme-transparent Header,
-.-theme-transparent Footer,
-.-theme-transparent FooterKey,
-.-theme-transparent FooterKey .footer-key--key,
-.-theme-transparent FooterKey .footer-key--description,
-.-theme-transparent #sidebar,
-.-theme-transparent ContentSwitcher,
-.-theme-transparent .pane,
-.-theme-transparent .section-box,
-.-theme-transparent VerticalScroll,
-.-theme-transparent Input,
-.-theme-transparent Select,
-.-theme-transparent SelectCurrent,
-.-theme-transparent SelectOverlay,
-.-theme-transparent OptionList,
-.-theme-transparent TextArea,
-.-theme-transparent Checkbox,
-.-theme-transparent Checkbox > .toggle--button,
-.-theme-transparent Checkbox > .toggle--label,
-.-theme-transparent ListView,
-.-theme-transparent ListItem,
-.-theme-transparent DirectoryPicker > Vertical,
-.-theme-transparent Toast,
-.-theme-transparent Button {
+.-transparent-bg Screen,
+.-transparent-bg Header,
+.-transparent-bg Footer,
+.-transparent-bg FooterKey,
+.-transparent-bg FooterKey .footer-key--key,
+.-transparent-bg FooterKey .footer-key--description,
+.-transparent-bg #sidebar,
+.-transparent-bg ContentSwitcher,
+.-transparent-bg .pane,
+.-transparent-bg .section-box,
+.-transparent-bg VerticalScroll,
+.-transparent-bg Input,
+.-transparent-bg Select,
+.-transparent-bg SelectCurrent,
+.-transparent-bg SelectOverlay,
+.-transparent-bg OptionList,
+.-transparent-bg TextArea,
+.-transparent-bg Checkbox,
+.-transparent-bg Checkbox > .toggle--button,
+.-transparent-bg Checkbox > .toggle--label,
+.-transparent-bg ListView,
+.-transparent-bg ListItem,
+.-transparent-bg DirectoryPicker,
+.-transparent-bg DirectoryPicker > Vertical,
+.-transparent-bg Toast,
+.-transparent-bg Button {
     background: ansi_default;
 }
 
-.-theme-transparent .pane,
-.-theme-transparent .section-box,
-.-theme-transparent #set-system,
-.-theme-transparent #dp-list,
-.-theme-transparent DirectoryPicker > Vertical {
-    border: round #4c566a;
-}
-
-.-theme-transparent #sidebar {
-    border-right: solid #4c566a;
-}
-
-.-theme-transparent .pane VerticalScroll {
-    border-top: solid #4c566a;
-}
-
-.-theme-transparent Button {
-    color: $foreground;
-}
-
-.-theme-transparent Button:hover,
-.-theme-transparent Button:focus,
-.-theme-transparent Button.-active {
+.-transparent-bg Button:hover,
+.-transparent-bg Button:focus,
+.-transparent-bg Button.-active {
     background: ansi_default;
     text-style: bold;
 }
 
-.-theme-transparent Button.-primary {
+.-transparent-bg Button.-primary {
     color: $primary;
     background: ansi_default;
 }
 
-.-theme-transparent Button.-success {
+.-transparent-bg Button.-success {
     color: $success;
     background: ansi_default;
 }
 
-.-theme-transparent Button.-warning {
+.-transparent-bg Button.-warning {
     color: $warning;
     background: ansi_default;
 }
 
-.-theme-transparent Button.-error {
+.-transparent-bg Button.-error {
     color: $error;
     background: ansi_default;
 }
 
-.-theme-transparent Button:disabled {
+.-transparent-bg Button:disabled {
     color: $text-muted;
     background: ansi_default;
 }
 
-.-theme-transparent ProgressBar > .bar--bar {
+.-transparent-bg ProgressBar > .bar--bar {
     background: ansi_default;
     color: $accent;
 }
 
-.-theme-transparent ProgressBar > .bar--complete {
+.-transparent-bg ProgressBar > .bar--complete {
     background: ansi_default;
     color: $success;
 }
 
-.-theme-transparent ProgressBar > .bar--indeterminate {
+.-transparent-bg ProgressBar > .bar--indeterminate {
     background: ansi_default;
     color: $primary;
-}
-
-.-theme-transparent DirectoryPicker {
-    background: ansi_default;
 }

@@ -9,14 +9,14 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.message import Message
-from textual.widgets import Button, Input, Label, Select, TextArea
+from textual.widgets import Button, Checkbox, Input, Label, Select, TextArea
 
 from .. import config
 from ..scripts import GEN, PROMPT
 from ..widgets import DirectoryPicker
 
 THEME_CHOICES = ["textual-dark", "textual-light", "nord", "one-dark",
-                 "tokyo-dark", "gruvbox", "dracula", "transparent"]
+                 "tokyo-dark", "gruvbox", "dracula"]
 
 
 class SettingsSaved(Message):
@@ -41,7 +41,7 @@ class SettingsView(VerticalScroll):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="section-box"):
-            yield Label("Generation (gen_all_images.py)", classes="section-title")
+            yield Label("Generation", classes="section-title")
             with Horizontal(classes="field"):
                 yield Label("ComfyUI URL", classes="field-label")
                 yield Input(placeholder="http://127.0.0.1:8189", id="set-comfy")
@@ -61,8 +61,7 @@ class SettingsView(VerticalScroll):
                 yield Label("CFG", classes="field-label")
                 yield Input(placeholder="4", id="set-cfg")
         with Vertical(classes="section-box"):
-            yield Label("Prompt generation (anima_prompt.py)",
-                        classes="section-title")
+            yield Label("Prompt generation", classes="section-title")
             with Horizontal(classes="field"):
                 yield Label("API URL", classes="field-label")
                 yield Input(placeholder="http://127.0.0.1:1234/v1", id="set-api")
@@ -87,6 +86,10 @@ class SettingsView(VerticalScroll):
                 yield Label("Theme", classes="field-label")
                 yield Select([(t, t) for t in THEME_CHOICES],
                              id="set-theme", allow_blank=False)
+            with Horizontal(classes="field"):
+                yield Label("Background", classes="field-label")
+                yield Checkbox("Transparent background", value=False,
+                               id="set-transparent")
             with Horizontal(classes="field"):
                 yield Label("Image viewer", classes="field-label")
                 yield Input(placeholder="xdg-open", id="set-viewer")
@@ -126,6 +129,8 @@ class SettingsView(VerticalScroll):
             prompt.get("system_prompt", ""))
         self.query_one("#set-theme", Select).value = (
             theme if theme in THEME_CHOICES else "textual-dark")
+        self.query_one("#set-transparent", Checkbox).value = bool(
+            tui_cfg.get("transparent", False))
         self.query_one("#set-viewer", Input).value = tui_cfg.get(
             "viewer", config.TUI_DEFAULTS["viewer"])
         self.query_one("#settings-note", Label).update("")
@@ -286,6 +291,8 @@ class SettingsView(VerticalScroll):
         # --- appearance (TUI) ---
         tui_cfg = config.load_tui_config()
         tui_cfg["viewer"] = self.query_one("#set-viewer", Input).value.strip()
+        tui_cfg["transparent"] = self.query_one(
+            "#set-transparent", Checkbox).value
         config.save_tui_config(tui_cfg)
 
         # --- apply what parsed ---
@@ -319,3 +326,11 @@ class SettingsView(VerticalScroll):
             return
         if hasattr(app, "apply_theme"):
             app.apply_theme(name)
+
+    @on(Checkbox.Changed, "#set-transparent")
+    def _transparent_changed(self, event: Checkbox.Changed) -> None:
+        if not self._loaded:
+            return
+        app = self.app
+        if hasattr(app, "apply_transparent"):
+            app.apply_transparent(bool(event.value))
