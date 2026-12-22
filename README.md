@@ -6,14 +6,24 @@ Each app installs with a single command as an isolated global tool via
 
 ## Apps
 
-| App | Description | Install |
-| --- | --- | --- |
-| [animagen](animagen/README.md) | TUI for the Anima image pipeline: batch-render caption files through a local [ComfyUI](https://github.com/comfyanonymous/ComfyUI) server with live previews and progress, and caption rendered images into Anima prompts with an OpenAI-compatible vision model. | `curl -fsSL https://raw.githubusercontent.com/nakedlittlezombie/tui-apps/main/install.sh \| bash -s animagen` |
+| App | Description |
+| --- | --- |
+| [animagen](animagen/README.md) | TUI for the Anima image pipeline: batch-render caption files through a local [ComfyUI](https://github.com/comfyanonymous/ComfyUI) server with live previews and progress, and caption rendered images into Anima prompts with an OpenAI-compatible vision model. |
 
-## Install
+## Install / Uninstall
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/nakedlittlezombie/tui-apps/main/install.sh | bash -s <app>
+curl -fsSL https://raw.githubusercontent.com/nakedlittlezombie/tui-apps/main/install.sh | bash
+```
+
+This opens an interactive selection window (installed apps start pre-ticked).
+Use `↑`/`↓` or `j`/`k` to move, `Space` to tick an app to install or untick it
+to uninstall, `a` to toggle all, `Enter` to apply, and `q`/`Esc` to cancel.
+
+For non-interactive installs, you can still pass an app name:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nakedlittlezombie/tui-apps/main/install.sh | bash -s animagen
 ```
 
 The installer sets up `uv` for you if it is missing, then runs
