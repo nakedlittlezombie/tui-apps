@@ -36,7 +36,8 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 echo "installing $app from github.com/$REPO ($BRANCH) ..."
-uv tool install "git+https://github.com/$REPO/$BRANCH#subdirectory=$app"
+# Git refs (branch/tag/commit) are selected with "@", not a URL path segment.
+uv tool install "git+https://github.com/$REPO@$BRANCH#subdirectory=$app"
 
 case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
