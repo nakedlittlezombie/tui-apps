@@ -94,7 +94,7 @@ def kitty_supported() -> bool:
     """Return True when the attached terminal supports Kitty Unicode placeholders."""
     if not sys.stdout.isatty():
         return False
-    if os.environ.get("KITTY_WINDOW_ID"):
+    if os.environ.get("KITTY_WINDOW_ID") or os.environ.get("KITTY_PID"):
         return True
     term = os.environ.get("TERM", "").lower()
     if term == "dumb":
@@ -324,12 +324,12 @@ def render_image(path: str, max_w: int, max_h: int,
     """Return one ``Content`` per output line, or None if unavailable/failed."""
     if not CHAFA or not os.path.isfile(path) or max_w < 4 or max_h < 2:
         return None
-    # Braille cells pack 2x4 subpixels (vs 1x2 for half-blocks), so the same
-    # pane shows ~4x more image detail; U+2800..U+28FF is broadly fonted.
+    # Half-block / full-block symbols give clean truecolor coverage (vs
+    # speckled braille dots) on terminals without Kitty graphics support.
     try:
         proc = _chafa_run(
             ["-f", "symbols", "-s", f"{max_w}x{max_h}",
-             "-c", "full", "--polite", "on", "--symbols=braille", path],
+             "-c", "full", "--polite", "on", "--symbols=block", path],
             timeout=timeout,
             text=True,
         )

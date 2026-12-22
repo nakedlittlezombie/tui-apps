@@ -103,6 +103,7 @@ class AnimagenApp(App):
         wanted = config.load_tui_config().get("theme", "textual-dark")
         if wanted not in self.available_themes:
             wanted = "textual-dark"
+        self.ansi_color = wanted == "transparent"
         self.theme = wanted
         self.push_screen(MainScreen())
 
@@ -115,6 +116,9 @@ class AnimagenApp(App):
         """Switch theme now and persist it for next launch."""
         if name not in self.available_themes:
             return
+        # Disable Textual's ANSIToTruecolor filter for the transparent theme so
+        # ansi_default emits real SGR 49 instead of opaque #0c0c0c (12, 12, 12).
+        self.ansi_color = name == "transparent"
         self.theme = name
         cfg = config.load_tui_config()
         cfg["theme"] = name
