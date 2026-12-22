@@ -1,0 +1,31 @@
+[project]
+name = "scriptrunner"
+version = "0.1.0"
+description = "Textual TUI to browse, check requirements for, and run bash and Python scripts"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "textual>=8.0.0",
+]
+
+[project.optional-dependencies]
+dev = ["ruff>=0.1.0"]
+
+[project.scripts]
+scriptrunner = "scriptrunner.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["scriptrunner"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"scripts" = "scriptrunner/bundled_scripts"
+
+[tool.hatch.build]
+exclude = [
+    "**/__pycache__",
+    "**/*.pyc",
+]

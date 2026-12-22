@@ -9,6 +9,7 @@ Each app installs with a single command as an isolated global tool via
 | App | Description |
 | --- | --- |
 | [animagen](animagen/README.md) | TUI for the Anima image pipeline: batch-render caption files through a local [ComfyUI](https://github.com/comfyanonymous/ComfyUI) server with live previews and progress, and caption rendered images into Anima prompts with an OpenAI-compatible vision model. |
+| [scriptrunner](scriptrunner/README.md) | TUI to browse Bash and Python scripts in `scriptrunner/scripts/`, check/install missing requirements with confirmation, and run them with live streaming output. |
 
 ## Install / Uninstall
 

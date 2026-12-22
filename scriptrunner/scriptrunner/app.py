@@ -1,0 +1,672 @@
+"""ScriptRunner Textual TUI application."""
+from __future__ import annotations
+
+import contextlib
+import dataclasses
+import threading
+from pathlib import Path
+from typing import ClassVar
+
+from textual import on
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.message import Message
+from textual.screen import ModalScreen
+from textual.theme import BUILTIN_THEMES, Theme
+from textual.widgets import (
+    Button,
+    Checkbox,
+    Footer,
+    Header,
+    Input,
+    Label,
+    RichLog,
+    Select,
+    Static,
+)
+
+from . import config, sync
+from .discovery import (
+    Requirement,
+    ScriptInfo,
+    check_requirements,
+    discover_scripts,
+    missing_requirements,
+    resolve_scripts_dir,
+)
+from .runner import run_script_job
+
+THEME_ALIASES = {"one-dark": "atom-one-dark", "tokyo-dark": "tokyo-night"}
+THEME_CHOICES = [
+    "textual-dark",
+    "textual-light",
+    "nord",
+    "one-dark",
+    "atom-one-light",
+    "tokyo-dark",
+    "gruvbox",
+    "dracula",
+    "catppuccin-mocha",
+    "catppuccin-macchiato",
+    "catppuccin-frappe",
+    "catppuccin-latte",
+    "rose-pine",
+    "rose-pine-moon",
+    "rose-pine-dawn",
+    "monokai",
+    "solarized-dark",
+    "solarized-light",
+    "flexoki",
+]
+
+
+def _alias_theme(source: str, alias: str) -> Theme:
+    src = BUILTIN_THEMES[source]
+    fields = {
+        f.name: getattr(src, f.name)
+        for f in dataclasses.fields(src)
+        if f.name != "name"
+    }
+    return Theme(name=alias, **fields)
+
+
+class SetupDirModal(ModalScreen[str | None]):
+    """First-run modal asking the user where to store and download scripts."""
+
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("escape", "cancel", "Cancel", priority=True),
+    ]
+
+    def __init__(self, default_dir: str) -> None:
+        super().__init__()
+        self._default_dir = default_dir
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="setup-modal"):
+            yield Label("Welcome to ScriptRunner", id="setup-title")
+            yield Static(
+                "Choose a folder for your scripts. Default scripts will be "
+                "downloaded into this folder.",
+                id="setup-subtitle",
+            )
+            yield Input(value=self._default_dir, id="setup-dir-input")
+            with Horizontal(id="setup-buttons"):
+                yield Button("Cancel", id="setup-cancel")
+                yield Button("Set & Download", id="setup-save", variant="success")
+
+    def on_mount(self) -> None:
+        self.query_one("#setup-dir-input", Input).focus()
+
+    def _submit(self) -> None:
+        raw = self.query_one("#setup-dir-input", Input).value.strip()
+        if not raw:
+            self.notify("Enter a scripts directory path", severity="warning")
+            return
+        self.dismiss(str(Path(raw).expanduser().resolve()))
+
+    @on(Button.Pressed, "#setup-save")
+    def _save(self) -> None:
+        self._submit()
+
+    @on(Input.Submitted, "#setup-dir-input")
+    def _submitted(self) -> None:
+        self._submit()
+
+    @on(Button.Pressed, "#setup-cancel")
+    def _cancel(self) -> None:
+        self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class MoveScriptsModal(ModalScreen[str]):
+    """Prompt whether to move existing scripts when changing the scripts folder."""
+
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("escape", "cancel", "Cancel", priority=True),
+    ]
+
+    def __init__(self, old_dir: Path, new_dir: Path) -> None:
+        super().__init__()
+        self._old_dir = old_dir
+        self._new_dir = new_dir
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="move-modal"):
+            yield Label("Scripts folder changed", id="move-title")
+            yield Static(
+                f"Do you want to move existing scripts?\n\n"
+                f"From: {self._old_dir}\n"
+                f"To:   {self._new_dir}",
+                id="move-body",
+                markup=False,
+            )
+            with Horizontal(id="move-buttons"):
+                yield Button("Cancel", id="move-cancel")
+                yield Button("Keep in old", id="move-keep")
+                yield Button("Move scripts", id="move-yes", variant="success")
+
+    @on(Button.Pressed, "#move-yes")
+    def _move(self) -> None:
+        self.dismiss("move")
+
+    @on(Button.Pressed, "#move-keep")
+    def _keep(self) -> None:
+        self.dismiss("keep")
+
+    @on(Button.Pressed, "#move-cancel")
+    def _cancel(self) -> None:
+        self.dismiss("cancel")
+
+    def action_cancel(self) -> None:
+        self.dismiss("cancel")
+
+
+class SettingsModal(ModalScreen[str | None]):
+    """Settings modal for scripts directory, theme, and transparency."""
+
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("escape", "cancel", "Cancel", priority=True),
+    ]
+
+    def __init__(self, current_dir: str, current_theme: str, transparent: bool) -> None:
+        super().__init__()
+        self._current_dir = current_dir
+        self._current_theme = current_theme if current_theme in THEME_CHOICES else "textual-dark"
+        self._transparent = transparent
+        self._loaded = False
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="settings-modal"):
+            yield Label("Settings", id="settings-title")
+            yield Label("Scripts folder", classes="modal-label")
+            yield Input(value=self._current_dir, id="settings-dir-input")
+            yield Label("Theme", classes="modal-label")
+            yield Select(
+                [(t, t) for t in THEME_CHOICES],
+                value=self._current_theme,
+                id="settings-theme",
+                allow_blank=False,
+            )
+            yield Checkbox(
+                "Transparent background",
+                value=self._transparent,
+                id="settings-transparent",
+            )
+            with Horizontal(id="settings-buttons"):
+                yield Button("Cancel", id="settings-cancel")
+                yield Button("Save", id="settings-save", variant="success")
+
+    def on_mount(self) -> None:
+        self._loaded = True
+        self.query_one("#settings-dir-input", Input).focus()
+
+    @on(Select.Changed, "#settings-theme")
+    def _theme_changed(self, event: Select.Changed) -> None:
+        if not self._loaded or event.value is Select.NULL:
+            return
+        name = str(event.value)
+        if name != self.app.theme and hasattr(self.app, "apply_theme"):
+            self.app.apply_theme(name)
+
+    @on(Checkbox.Changed, "#settings-transparent")
+    def _transparent_changed(self, event: Checkbox.Changed) -> None:
+        if not self._loaded:
+            return
+        if hasattr(self.app, "apply_transparent"):
+            self.app.apply_transparent(bool(event.value))
+
+    def _submit(self) -> None:
+        raw = self.query_one("#settings-dir-input", Input).value.strip()
+        if not raw:
+            self.notify("Enter a scripts directory path", severity="warning")
+            return
+        self.dismiss(str(Path(raw).expanduser().resolve()))
+
+    @on(Button.Pressed, "#settings-save")
+    def _save(self) -> None:
+        self._submit()
+
+    @on(Input.Submitted, "#settings-dir-input")
+    def _submitted(self) -> None:
+        self._submit()
+
+    @on(Button.Pressed, "#settings-cancel")
+    def _cancel(self) -> None:
+        self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class ConfirmInstallModal(ModalScreen[bool]):
+    """Prompt the user before installing missing script requirements."""
+
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("escape", "cancel", "Cancel", priority=True),
+    ]
+
+    def __init__(self, script: ScriptInfo, missing: list[Requirement]) -> None:
+        super().__init__()
+        self._script = script
+        self._missing = missing
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="req-modal"):
+            yield Label(
+                f"Missing requirements for {self._script.name}",
+                id="req-title",
+            )
+            yield Static(
+                "The following requirements are not installed:",
+                id="req-subtitle",
+            )
+            with VerticalScroll(id="req-list"):
+                for req in self._missing:
+                    cmd_txt = (
+                        " ".join(req.install_cmd)
+                        if req.install_cmd
+                        else "(no supported installer found)"
+                    )
+                    yield Static(
+                        f"• {req.raw}\n  → {cmd_txt}",
+                        classes="req-item",
+                        markup=False,
+                    )
+            with Horizontal(id="req-buttons"):
+                yield Button("Cancel", id="req-cancel")
+                yield Button("Install & Run", id="req-install", variant="success")
+
+    @on(Button.Pressed, "#req-install")
+    def _install(self) -> None:
+        self.dismiss(True)
+
+    @on(Button.Pressed, "#req-cancel")
+    def _cancel(self) -> None:
+        self.dismiss(False)
+
+    def action_cancel(self) -> None:
+        self.dismiss(False)
+
+
+class ScriptCard(Horizontal):
+    """Row card showing a script's metadata and its Run button."""
+
+    class RunRequested(Message):
+        """Posted when the card's Run button is pressed."""
+
+        def __init__(self, script: ScriptInfo) -> None:
+            self.script = script
+            super().__init__()
+
+    def __init__(self, script: ScriptInfo, **kwargs) -> None:
+        super().__init__(classes="script-card", **kwargs)
+        self.script = script
+
+    def compose(self) -> ComposeResult:
+        reqs = check_requirements(self.script)
+        missing = [r for r in reqs if not r.installed]
+        if not reqs:
+            req_note = "no extra requirements"
+        elif missing:
+            req_note = f"missing: {', '.join(r.raw for r in missing)}"
+        else:
+            req_note = f"requires: {', '.join(r.raw for r in reqs)} ✓"
+
+        with Vertical(classes="script-meta"):
+            yield Label(
+                f"{self.script.name}  [{self.script.runner}]",
+                classes="script-title",
+                markup=False,
+            )
+            yield Static(
+                self.script.description,
+                classes="script-desc",
+                markup=False,
+            )
+            yield Label(
+                req_note,
+                classes="script-reqs -missing" if missing else "script-reqs",
+                markup=False,
+            )
+        yield Button("Run", classes="script-run", variant="success")
+
+    @on(Button.Pressed, ".script-run")
+    def _pressed(self) -> None:
+        self.post_message(self.RunRequested(self.script))
+
+
+class OutputLine(Message):
+    """A single line streamed from the running script worker."""
+
+    def __init__(self, line: str) -> None:
+        self.line = line
+        super().__init__()
+
+
+class JobFinished(Message):
+    """Posted when the running script worker exits."""
+
+    def __init__(self, name: str, returncode: int) -> None:
+        self.name = name
+        self.returncode = returncode
+        super().__init__()
+
+
+class SyncFinished(Message):
+    """Posted when initial script download completes."""
+
+    def __init__(self, target_dir: Path, count: int, source: str) -> None:
+        self.target_dir = target_dir
+        self.count = count
+        self.source = source
+        super().__init__()
+
+
+class ScriptRunnerApp(App):
+    """Browse scripts in a configured folder, install reqs, and run them."""
+
+    CSS_PATH = "styles/main.tcss"
+    TITLE = "ScriptRunner"
+    SUB_TITLE = "Bash & Python scripts"
+
+    BINDINGS: ClassVar[list[Binding]] = [
+        ("r", "scan_scripts", "Scan"),
+        ("s", "open_settings", "Settings"),
+        ("c", "clear_output", "Clear"),
+        ("q", "quit", "Quit"),
+    ]
+
+    def __init__(self, scripts_dir: Path | None = None) -> None:
+        super().__init__()
+        self._explicit_dir = scripts_dir is not None
+        if scripts_dir is not None:
+            self._scripts_dir = scripts_dir.expanduser().resolve()
+            self._needs_setup = False
+        else:
+            saved = (config.load_config().get("scripts_dir") or "").strip()
+            if saved:
+                self._scripts_dir = Path(saved).expanduser().resolve()
+                self._needs_setup = False
+            else:
+                self._scripts_dir = resolve_scripts_dir()
+                self._needs_setup = True
+        self._scripts: list[ScriptInfo] = []
+        self._busy = False
+        self._stop_event = threading.Event()
+
+    def compose(self) -> ComposeResult:
+        yield Header()
+        with Horizontal(id="body"):
+            with Vertical(id="scripts-pane", classes="pane"):
+                with Horizontal(id="scripts-header"):
+                    yield Label("Scripts", classes="pane-title")
+                    yield Button("Scan", id="btn-scan")
+                    yield Button("Settings", id="btn-settings")
+                yield Label(str(self._scripts_dir), id="scripts-dir", classes="pane-sub")
+                yield VerticalScroll(id="scripts-list")
+            with Vertical(id="output-pane", classes="pane"):
+                with Horizontal(id="output-header"):
+                    yield Label("Output", classes="pane-title")
+                    yield Label("idle", id="run-status")
+                    yield Button("Stop", id="btn-stop", variant="error", disabled=True)
+                    yield Button("Clear", id="btn-clear")
+                yield RichLog(id="output-log", wrap=True, highlight=False, markup=False)
+        yield Footer()
+
+    def on_mount(self) -> None:
+        for alias, source in THEME_ALIASES.items():
+            if alias not in BUILTIN_THEMES:
+                self.register_theme(_alias_theme(source, alias))
+        cfg = config.load_config()
+        wanted = cfg.get("theme", "textual-dark")
+        if wanted not in self.available_themes:
+            wanted = "textual-dark"
+        self.theme = wanted
+        self._set_transparent_state(bool(cfg.get("transparent", False)))
+
+        if self._needs_setup:
+            self._prompt_first_run()
+        else:
+            self._load_scripts()
+
+    def _set_transparent_state(self, enabled: bool) -> None:
+        self.ansi_color = enabled
+        self.set_class(enabled, "-transparent-bg")
+
+    def apply_theme(self, name: str) -> None:
+        """Apply *name* immediately and persist it."""
+        if name not in self.available_themes:
+            return
+        self.theme = name
+        cfg = config.load_config()
+        cfg["theme"] = name
+        config.save_config(cfg)
+
+    def apply_transparent(self, enabled: bool) -> None:
+        """Toggle transparent background over the active theme and persist it."""
+        self._set_transparent_state(enabled)
+        cfg = config.load_config()
+        cfg["transparent"] = bool(enabled)
+        config.save_config(cfg)
+
+    def _prompt_first_run(self) -> None:
+        default_dir = str(config.DEFAULT_SCRIPTS_DIR)
+
+        def after_setup(chosen: str | None) -> None:
+            if not chosen:
+                self._load_scripts()
+                return
+            target = Path(chosen).expanduser().resolve()
+            self._save_scripts_dir(target)
+            self._scripts_dir = target
+            self._needs_setup = False
+            self.query_one("#scripts-dir", Label).update(str(target))
+            self.query_one("#run-status", Label).update("downloading scripts ...")
+            self.query_one("#output-log", RichLog).write(
+                f"Downloading default scripts to {target} ..."
+            )
+            threading.Thread(
+                target=self._download_worker,
+                args=(target,),
+                name="scriptrunner-sync",
+                daemon=True,
+            ).start()
+
+        self.push_screen(SetupDirModal(default_dir), after_setup)
+
+    def _download_worker(self, target: Path) -> None:
+        count, source = sync.download_scripts(target)
+        with contextlib.suppress(Exception):
+            self.post_message(SyncFinished(target, count, source))
+
+    @on(SyncFinished)
+    def _on_sync_finished(self, event: SyncFinished) -> None:
+        log = self.query_one("#output-log", RichLog)
+        if event.count > 0:
+            log.write(f"Downloaded {event.count} file(s) from {event.source}.")
+            self.notify(
+                f"Saved {event.count} script file(s) to {event.target_dir}",
+                title="ScriptRunner",
+            )
+        else:
+            log.write("No default scripts were downloaded (folder may already be populated).")
+        self.query_one("#run-status", Label).update("idle")
+        self._load_scripts()
+
+    def _save_scripts_dir(self, path: Path) -> None:
+        if self._explicit_dir:
+            return
+        cfg = config.load_config()
+        cfg["scripts_dir"] = str(path)
+        config.save_config(cfg)
+
+    def _load_scripts(self) -> None:
+        self._scripts = discover_scripts(self._scripts_dir)
+        container = self.query_one("#scripts-list", VerticalScroll)
+        container.remove_children()
+        self.query_one("#scripts-dir", Label).update(str(self._scripts_dir))
+        if not self._scripts:
+            container.mount(
+                Static(
+                    f"No .sh or .py scripts found in:\n{self._scripts_dir}\n\n"
+                    "Add scripts there and press Scan.",
+                    id="empty-scripts",
+                    markup=False,
+                )
+            )
+            return
+        for script in self._scripts:
+            container.mount(ScriptCard(script))
+
+    def _set_running(self, running: bool, status: str = "") -> None:
+        self._busy = running
+        self.query_one("#btn-stop", Button).disabled = not running
+        for btn in self.query("Button.script-run"):
+            btn.disabled = running
+        if status:
+            self.query_one("#run-status", Label).update(status)
+
+    def _start_script(self, script: ScriptInfo, reqs: list[Requirement]) -> None:
+        self._stop_event.clear()
+        log = self.query_one("#output-log", RichLog)
+        log.write(f"=== {script.name} ({script.path.name}) ===")
+        self._set_running(True, f"running: {script.name}")
+
+        def worker() -> None:
+            def emit_line(line: str) -> None:
+                with contextlib.suppress(Exception):
+                    self.post_message(OutputLine(line))
+
+            try:
+                rc = run_script_job(script, reqs, emit_line, self._stop_event)
+            except Exception as e:  # noqa: BLE001 - surface any error to output log
+                emit_line(f"[error] {type(e).__name__}: {e}")
+                rc = 1
+            with contextlib.suppress(Exception):
+                self.post_message(JobFinished(script.name, rc))
+
+        threading.Thread(
+            target=worker,
+            name="scriptrunner-job",
+            daemon=True,
+        ).start()
+
+    @on(ScriptCard.RunRequested)
+    def _on_run_requested(self, event: ScriptCard.RunRequested) -> None:
+        if self._busy:
+            self.notify("A script is already running", severity="warning")
+            return
+        script = event.script
+        missing = missing_requirements(script)
+        if not missing:
+            self._start_script(script, [])
+            return
+
+        def after_modal(confirmed: bool | None) -> None:
+            if confirmed:
+                self._start_script(script, missing)
+
+        self.push_screen(ConfirmInstallModal(script, missing), after_modal)
+
+    @on(OutputLine)
+    def _on_output_line(self, event: OutputLine) -> None:
+        self.query_one("#output-log", RichLog).write(event.line)
+
+    @on(JobFinished)
+    def _on_job_finished(self, event: JobFinished) -> None:
+        status = f"done: {event.name} (exit {event.returncode})"
+        self._set_running(False, status)
+        self._load_scripts()
+        if event.returncode == 0:
+            self.notify(f"{event.name} finished", title="ScriptRunner")
+        elif event.returncode == 130:
+            self.notify(f"{event.name} stopped", title="ScriptRunner", severity="warning")
+        else:
+            self.notify(
+                f"{event.name} exited with code {event.returncode}",
+                title="ScriptRunner",
+                severity="error",
+            )
+
+    @on(Button.Pressed, "#btn-stop")
+    def _stop_pressed(self) -> None:
+        if self._busy:
+            self._stop_event.set()
+            self.query_one("#run-status", Label).update("stopping ...")
+            self.query_one("#btn-stop", Button).disabled = True
+
+    @on(Button.Pressed, "#btn-clear")
+    def _clear_pressed(self) -> None:
+        self.action_clear_output()
+
+    @on(Button.Pressed, "#btn-scan")
+    def _scan_pressed(self) -> None:
+        self.action_scan_scripts()
+
+    @on(Button.Pressed, "#btn-settings")
+    def _settings_pressed(self) -> None:
+        self.action_open_settings()
+
+    def action_clear_output(self) -> None:
+        self.query_one("#output-log", RichLog).clear()
+        if not self._busy:
+            self.query_one("#run-status", Label).update("idle")
+
+    def action_scan_scripts(self) -> None:
+        if self._busy:
+            return
+        self._load_scripts()
+        self.notify(
+            f"Found {len(self._scripts)} script(s)",
+            title="Scan complete",
+        )
+
+    def action_open_settings(self) -> None:
+        if self._busy:
+            self.notify("Wait for the current script to finish", severity="warning")
+            return
+        old_dir = self._scripts_dir
+
+        def after_settings(new_raw: str | None) -> None:
+            if not new_raw:
+                return
+            new_dir = Path(new_raw).expanduser().resolve()
+            if new_dir == old_dir:
+                return
+
+            def after_move_choice(choice: str | None) -> None:
+                if choice not in ("move", "keep"):
+                    return
+                if choice == "move":
+                    try:
+                        moved, skipped = sync.move_scripts(old_dir, new_dir)
+                    except OSError as e:
+                        self.notify(f"Move failed: {e}", severity="error")
+                        return
+                    self.notify(
+                        f"Moved {moved} file(s)"
+                        + (f", skipped {skipped}" if skipped else ""),
+                        title="Settings",
+                    )
+                else:
+                    new_dir.mkdir(parents=True, exist_ok=True)
+                    self.notify("Scripts folder updated", title="Settings")
+                self._save_scripts_dir(new_dir)
+                self._scripts_dir = new_dir
+                self._needs_setup = False
+                self._load_scripts()
+
+            self.push_screen(MoveScriptsModal(old_dir, new_dir), after_move_choice)
+
+        cfg = config.load_config()
+        self.push_screen(
+            SettingsModal(
+                str(old_dir),
+                str(cfg.get("theme", self.theme)),
+                bool(cfg.get("transparent", False)),
+            ),
+            after_settings,
+        )

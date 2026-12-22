@@ -19,6 +19,7 @@ BRANCH="${BRANCH:-main}"
 # App catalog: "name|description"
 APPS=(
     "animagen|TUI for ComfyUI image generation and Anima prompt creation"
+    "scriptrunner|TUI to browse, install requirements for, and run bash/Python scripts"
 )
 
 ensure_uv() {
