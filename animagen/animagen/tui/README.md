@@ -3,8 +3,9 @@
 A Textual-based terminal UI that wraps the two scripts in this repo:
 
 - **Generate** — drives `gen/gen_all_images.py` (ComfyUI image generation from
-  caption `.txt` files) with a live progress bar and a chafa-rendered preview
-  of the most recent image, side by side with its positive prompt.
+  caption `.txt` files) with a live progress bar and a preview of the most
+  recent image (native Kitty graphics on Kitty/Ghostty, or chafa braille
+  symbols elsewhere), side by side with its positive prompt.
 - **Prompts** — drives `prompt/anima_prompt.py` (Anima prompt generation via
   an OpenAI-compatible vision endpoint) with the source image and the
   generated prompt text side by side while the next image is processed.
@@ -62,7 +63,9 @@ defaults); a running job is cancelled cooperatively on quit.
 - **Prompts**: left pane shows the image currently being prompted; right pane
   shows the prompt text of the most recently completed image. Both panes keep
   the previous result on screen while the next image is processed and switch
-  only when that image finishes. Same progress bar/status arrangement.
+  only when that image finishes. The **Overwrite existing .txt files** checkbox
+  reprocesses images that already have a matching `.txt` file instead of
+  skipping them. Same progress bar/status arrangement.
 - **Browse** buttons next to every path field open a directory picker
   (`Esc` cancels; the workflow field picks a `.json` file). The Generate
   caption directory and the Prompts image directory are remembered across
@@ -75,9 +78,11 @@ defaults); a running job is cancelled cooperatively on quit.
 ## Themes
 
 Settings → Theme offers `textual-dark`, `textual-light`, `nord`, `one-dark`,
-`tokyo-dark`, `gruvbox`, `dracula`. The choice is applied immediately and
-persisted to `~/.config/animagen/tui.json`. (`one-dark` and `tokyo-dark` are
-aliases registered over Textual's built-in `atom-one-dark` / `tokyo-night`.)
+`tokyo-dark`, `gruvbox`, `dracula`, `transparent`. The choice is applied
+immediately and persisted to `~/.config/animagen/tui.json`. (`one-dark` and
+`tokyo-dark` are aliases registered over Textual's built-in `atom-one-dark` /
+`tokyo-night`; `transparent` uses `ansi_default` backgrounds so your terminal's
+transparency and wallpaper show through while keeping truecolor accents.)
 
 ## Configuration files
 
@@ -114,9 +119,12 @@ saving or changing anything.
   API client allows up to 300 s of read time per request, so stopping can
   take that long; interrupting a request mid-flight would require changing
   the CLI script.
-- chafa renders text-mode previews only (truecolor braille symbols);
-  it is not a real image viewer, and very small terminal sizes degrade the
-  preview (below ~4×2 cells rendering is skipped until the next resize).
+- On Kitty and Ghostty, previews use Kitty graphics Unicode placeholders
+  (`U+10EEEE`) — full resolution direct PNG for `.png` files and `chafa -f kitty`
+  with zlib compression for other formats — so toasts, modals, and view switches
+  clip cleanly. Other terminals fall back to `chafa` truecolor braille symbols,
+  and very small sizes (below ~4×2 cells) are skipped until the next resize.
+  `chafa` is always invoked with `--probe=off` and detached from `/dev/tty`.
 - Prompt generation requires the `anima-prompting` skill; a missing
   `SKILL.md` surfaces as an error event in the status line, not a crash.
 - The Generate view reads prompt/settings text from the caption file on the

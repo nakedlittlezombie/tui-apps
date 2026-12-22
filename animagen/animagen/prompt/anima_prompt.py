@@ -264,8 +264,12 @@ def anima_system_prompt(skill_text):
 # ---------------------------------------------------------------- images
 
 
-def collect_images(directory):
-    """Images to process (flat, sorted), plus stems that would collide."""
+def collect_images(directory, overwrite=False):
+    """Images to process (flat, sorted), plus stems that would collide.
+
+    When *overwrite* is true, images that already have a matching ``.txt`` file
+    are included so they can be reprocessed and overwritten.
+    """
     imgs, seen_stems, collisions = [], set(), []
     for name in sorted(os.listdir(directory)):
         p = os.path.join(directory, name)
@@ -275,7 +279,7 @@ def collect_images(directory):
         if ext not in IMAGE_MIME:
             continue
         stem = os.path.splitext(name)[0]
-        if os.path.exists(os.path.join(directory, stem + ".txt")):
+        if not overwrite and os.path.exists(os.path.join(directory, stem + ".txt")):
             continue  # already has a prompt file
         if stem in seen_stems:
             collisions.append(p)

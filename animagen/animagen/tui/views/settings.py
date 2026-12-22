@@ -16,7 +16,7 @@ from ..scripts import GEN, PROMPT
 from ..widgets import DirectoryPicker
 
 THEME_CHOICES = ["textual-dark", "textual-light", "nord", "one-dark",
-                 "tokyo-dark", "gruvbox", "dracula"]
+                 "tokyo-dark", "gruvbox", "dracula", "transparent"]
 
 
 class SettingsSaved(Message):
@@ -311,8 +311,11 @@ class SettingsView(VerticalScroll):
 
     @on(Select.Changed, "#set-theme")
     def _theme_changed(self, event: Select.Changed) -> None:
-        if event.value is Select.NULL:
+        if not self._loaded or event.value is Select.NULL:
             return
+        name = str(event.value)
         app = self.app
+        if name == app.theme:
+            return
         if hasattr(app, "apply_theme"):
-            app.apply_theme(str(event.value))
+            app.apply_theme(name)

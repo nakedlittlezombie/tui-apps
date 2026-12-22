@@ -12,7 +12,7 @@ from typing import Any
 from textual import on
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.message import Message
-from textual.widgets import Button, Input, Label, ProgressBar, Static
+from textual.widgets import Button, Checkbox, Input, Label, ProgressBar, Static
 
 from .. import config
 from ..scripts import PROMPT
@@ -49,6 +49,12 @@ class PromptsView(Container):
             yield Button("Browse", id="prompt-browse")
             yield Button("Start", id="prompt-start", variant="success")
             yield Button("Stop", id="prompt-stop", variant="error", disabled=True)
+        with Horizontal(classes="options-row"):
+            yield Checkbox(
+                "Overwrite existing .txt files",
+                value=False,
+                id="prompt-overwrite",
+            )
         with Horizontal(classes="progress-row"):
             yield ProgressBar(total=100, show_eta=False, id="prompt-progress")
             yield Label("idle", id="prompt-status", classes="status")
@@ -117,6 +123,7 @@ class PromptsView(Container):
         gcfg["prompt_dir"] = directory
         config.save_gen_config(gcfg)
 
+        overwrite = self.query_one("#prompt-overwrite", Checkbox).value
         self._set_running(True)
         bar = self.query_one("#prompt-progress", ProgressBar)
         bar.update(total=100, progress=0)
@@ -126,11 +133,12 @@ class PromptsView(Container):
         self._stop_event.clear()
         # Daemon thread: quitting the app never waits on a stuck API call.
         self._thread = threading.Thread(
-            target=self._run, args=(directory, config.load_prompt_config()),
+            target=self._run,
+            args=(directory, config.load_prompt_config(), overwrite),
             name="animagen-prompts", daemon=True)
         self._thread.start()
 
-    def _run(self, directory: str, cfg: dict) -> None:
+    def _run(self, directory: str, cfg: dict, overwrite: bool = False) -> None:
         """Runs on a daemon thread; posts events back to the app."""
 
         def emit(ev: dict) -> None:
@@ -141,7 +149,7 @@ class PromptsView(Container):
         old_stdout = sys.stdout
         sys.stdout = io.StringIO()  # swallow CLI prints from the prompt script
         try:
-            self._run_inner(directory, cfg, emit)
+            self._run_inner(directory, cfg, emit, overwrite=overwrite)
         except SystemExit as e:
             emit({"type": "fatal", "error": str(e.code)})
         except Exception as e:  # noqa: BLE001 - surface anything to the UI
@@ -150,7 +158,8 @@ class PromptsView(Container):
             sys.stdout = old_stdout
             emit({"type": "worker_done"})
 
-    def _run_inner(self, directory: str, cfg: dict, emit) -> None:
+    def _run_inner(self, directory: str, cfg: dict, emit,
+                   overwrite: bool = False) -> None:
         api_url = cfg.get("api_url", "")
         model = cfg.get("model", "")
         skill_dir = os.path.expanduser(cfg.get("skill_dir", ""))
@@ -172,14 +181,16 @@ class PromptsView(Container):
                           f"({', '.join(ids[:5])})"})
         skill_text = PROMPT.load_skill(skill_dir, cfg.get("skill_refs") or [])
         anima_sys = PROMPT.anima_system_prompt(skill_text)
-        images, collisions = PROMPT.collect_images(directory)
+        images, collisions = PROMPT.collect_images(directory, overwrite=overwrite)
         if collisions:
             emit({"type": "warn",
                   "text": "stem collision skipped: "
                           + ", ".join(os.path.basename(c) for c in collisions)})
         if not images:
-            emit({"type": "warn",
-                  "text": "no images to process (all done or none found)"})
+            msg = ("no images found in directory"
+                   if overwrite else
+                   "no images to process (all done or none found)")
+            emit({"type": "warn", "text": msg})
         emit({"type": "scan", "files": [os.path.basename(p) for p in images]})
         max_bytes = int(float(cfg.get("max_image_mb", 25)) * 1_000_000)
         ok = failed = 0
@@ -220,6 +231,7 @@ class PromptsView(Container):
         self.query_one("#prompt-start", Button).disabled = running
         self.query_one("#prompt-stop", Button).disabled = not running
         self.query_one("#prompt-dir", Input).disabled = running
+        self.query_one("#prompt-overwrite", Checkbox).disabled = running
 
     @on(Button.Pressed, "#prompt-stop")
     def action_stop(self) -> None:

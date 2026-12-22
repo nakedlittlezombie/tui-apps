@@ -5,8 +5,8 @@
 }
 
 #sidebar {
-    width: 22;
-    min-width: 16;
+    width: 18;
+    min-width: 14;
     border-right: solid $panel;
     padding: 0 1;
 }
@@ -20,7 +20,7 @@
 
 #sidebar Button.nav {
     width: 100%;
-    margin: 0 0 1 0;
+    margin: 0;
 }
 
 #sidebar Button.-active {
@@ -55,6 +55,24 @@ ContentSwitcher#views {
     margin-left: 1;
 }
 
+.options-row {
+    height: 1;
+    padding: 0 1 0 13;
+    align-vertical: middle;
+}
+
+.options-row Checkbox {
+    height: 1;
+    border: none;
+    padding: 0;
+    background: transparent;
+}
+
+.options-row Checkbox:focus {
+    border: none;
+    background-tint: transparent;
+}
+
 .progress-row {
     height: 3;
     padding: 0 1;
@@ -87,7 +105,7 @@ ContentSwitcher#views {
     margin-left: 1;
 }
 
-/* The image pane gets twice the width so chafa previews stay sharp. */
+/* The image pane gets twice the width so previews stay sharp. */
 .pane-wide {
     width: 2fr;
 }
@@ -168,7 +186,7 @@ ContentSwitcher#views {
 
 .save-bar Button {
     margin-right: 1;
-    min-width: 10;
+    min-width: 0;
 }
 
 .save-bar .status {
@@ -179,28 +197,62 @@ ContentSwitcher#views {
 /* ---- compact, rounded controls (override Textual defaults) ---- */
 
 Button {
-    min-width: 8;
+    height: 3;
+    min-width: 0;
+    padding: 0;
     border: round $border !important;
 }
 
 Button:hover {
-    border: round $border !important;
+    border: round $accent !important;
+}
+
+Button:focus {
+    border: round $accent !important;
+}
+
+Button.-active {
+    border: round $accent !important;
 }
 
 Button.-primary {
     border: round $primary !important;
 }
 
+Button.-primary:hover,
+Button.-primary:focus,
+Button.-primary.-active {
+    border: round $primary-lighten-1 !important;
+}
+
 Button.-success {
     border: round $success !important;
+}
+
+Button.-success:hover,
+Button.-success:focus,
+Button.-success.-active {
+    border: round $success-lighten-1 !important;
 }
 
 Button.-warning {
     border: round $warning !important;
 }
 
+Button.-warning:hover,
+Button.-warning:focus,
+Button.-warning.-active {
+    border: round $warning-lighten-1 !important;
+}
+
 Button.-error {
     border: round $error !important;
+}
+
+Button.-error:hover,
+Button.-error:focus,
+Button.-error.-active {
+    border: round $error-lighten-1 !important;
 }
 
 Button:disabled {
@@ -223,4 +275,105 @@ Select {
 
 Select:focus-within {
     border: round $accent;
+}
+
+/* ---- transparent theme (true terminal default background via ansi_default) ---- */
+
+.-theme-transparent Screen,
+.-theme-transparent Header,
+.-theme-transparent Footer,
+.-theme-transparent FooterKey,
+.-theme-transparent FooterKey .footer-key--key,
+.-theme-transparent FooterKey .footer-key--description,
+.-theme-transparent #sidebar,
+.-theme-transparent ContentSwitcher,
+.-theme-transparent .pane,
+.-theme-transparent .section-box,
+.-theme-transparent VerticalScroll,
+.-theme-transparent Input,
+.-theme-transparent Select,
+.-theme-transparent SelectCurrent,
+.-theme-transparent SelectOverlay,
+.-theme-transparent OptionList,
+.-theme-transparent TextArea,
+.-theme-transparent Checkbox,
+.-theme-transparent Checkbox > .toggle--button,
+.-theme-transparent Checkbox > .toggle--label,
+.-theme-transparent ListView,
+.-theme-transparent ListItem,
+.-theme-transparent DirectoryPicker > Vertical,
+.-theme-transparent Toast,
+.-theme-transparent Button {
+    background: ansi_default;
+}
+
+.-theme-transparent .pane,
+.-theme-transparent .section-box,
+.-theme-transparent #set-system,
+.-theme-transparent #dp-list,
+.-theme-transparent DirectoryPicker > Vertical {
+    border: round #4c566a;
+}
+
+.-theme-transparent #sidebar {
+    border-right: solid #4c566a;
+}
+
+.-theme-transparent .pane VerticalScroll {
+    border-top: solid #4c566a;
+}
+
+.-theme-transparent Button {
+    color: $foreground;
+}
+
+.-theme-transparent Button:hover,
+.-theme-transparent Button:focus,
+.-theme-transparent Button.-active {
+    background: ansi_default;
+    text-style: bold;
+}
+
+.-theme-transparent Button.-primary {
+    color: $primary;
+    background: ansi_default;
+}
+
+.-theme-transparent Button.-success {
+    color: $success;
+    background: ansi_default;
+}
+
+.-theme-transparent Button.-warning {
+    color: $warning;
+    background: ansi_default;
+}
+
+.-theme-transparent Button.-error {
+    color: $error;
+    background: ansi_default;
+}
+
+.-theme-transparent Button:disabled {
+    color: $text-muted;
+    background: ansi_default;
+}
+
+.-theme-transparent ProgressBar > .bar--bar {
+    background: ansi_default;
+    color: $accent;
+}
+
+.-theme-transparent ProgressBar > .bar--complete {
+    background: ansi_default;
+    color: $success;
+}
+
+.-theme-transparent ProgressBar > .bar--indeterminate {
+    background: ansi_default;
+    color: $primary;
+}
+
+.-theme-transparent DirectoryPicker {
+    background: ansi_default;
 }

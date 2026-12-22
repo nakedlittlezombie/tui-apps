@@ -44,7 +44,7 @@ class DirectoryPicker(ModalScreen[str | None]):
         margin-right: 1;
     }
     #dp-go {
-        min-width: 6;
+        min-width: 0;
     }
     #dp-list {
         height: 14;
@@ -57,7 +57,7 @@ class DirectoryPicker(ModalScreen[str | None]):
     }
     #dp-buttons Button {
         margin-left: 1;
-        min-width: 8;
+        min-width: 0;
     }
     """
 

@@ -1,6 +1,7 @@
 """Animagen TUI application: theme handling and top-level bindings."""
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 from typing import ClassVar
 
@@ -9,12 +10,48 @@ from textual.app import App
 from textual.binding import Binding
 from textual.message import Message
 from textual.theme import BUILTIN_THEMES, Theme
+from textual.widgets._toast import ToastHolder
 
 from . import config
 from .views.main import MainScreen
 
 # User-facing theme names mapped onto built-in themes with different names.
 THEME_ALIASES = {"one-dark": "atom-one-dark", "tokyo-dark": "tokyo-night"}
+
+# True-transparency theme: keeps truecolor accents (so Kitty graphics stay
+# crisp and Button borders stay rounded) while using ansi_default (SGR 49) for
+# every background surface so the terminal's opacity/wallpaper shows through.
+TRANSPARENT_THEME = Theme(
+    name="transparent",
+    primary="#88c0d0",
+    secondary="#81a1c1",
+    warning="#ebcb8b",
+    error="#bf616a",
+    success="#a3be8c",
+    accent="#88c0d0",
+    foreground="#e5e9f0",
+    background="ansi_default",
+    surface="ansi_default",
+    panel="ansi_default",
+    boost="ansi_default",
+    dark=True,
+    ansi=False,
+    variables={
+        "border": "#4c566a",
+        "border-blurred": "#3b4252",
+        "button-foreground": "#e5e9f0",
+        "button-color-foreground": "#e5e9f0",
+        "header-background": "ansi_default",
+        "footer-background": "ansi_default",
+        "footer-key-background": "ansi_default",
+        "footer-description-background": "ansi_default",
+        "scrollbar-background": "ansi_default",
+        "scrollbar-background-hover": "ansi_default",
+        "scrollbar-background-active": "ansi_default",
+        "input-cursor-background": "#88c0d0",
+        "input-cursor-foreground": "#1e222a",
+    },
+)
 
 
 class _ClearNotifications(Message):
@@ -54,11 +91,15 @@ class AnimagenApp(App):
     @on(_ClearNotifications)
     def _on_clear_notifications(self, event: _ClearNotifications) -> None:
         self.clear_notifications()
+        with contextlib.suppress(Exception):
+            for holder in self.screen.query(ToastHolder):
+                holder.remove()
 
     def on_mount(self) -> None:
         for alias, source in THEME_ALIASES.items():
             if alias not in BUILTIN_THEMES:
                 self.register_theme(_alias_theme(source, alias))
+        self.register_theme(TRANSPARENT_THEME)
         wanted = config.load_tui_config().get("theme", "textual-dark")
         if wanted not in self.available_themes:
             wanted = "textual-dark"
