@@ -59,8 +59,9 @@ class GenerateView(Container):
                 yield ImagePreview("No image generated yet", id="gen-preview")
 
     def on_mount(self) -> None:
-        self.query_one("#gen-dir", Input).value = config.load_gen_config().get(
-            "caption_dir") or ""
+        inp = self.query_one("#gen-dir", Input)
+        inp.value = config.load_gen_config().get("caption_dir") or ""
+        self.call_after_refresh(inp.refresh, layout=True)
 
     # ---------------------------------------------------------------- running
 

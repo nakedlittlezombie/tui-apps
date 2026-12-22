@@ -15,8 +15,27 @@ from .. import config
 from ..scripts import GEN, PROMPT
 from ..widgets import DirectoryPicker
 
-THEME_CHOICES = ["textual-dark", "textual-light", "nord", "one-dark",
-                 "tokyo-dark", "gruvbox", "dracula"]
+THEME_CHOICES = [
+    "textual-dark",
+    "textual-light",
+    "nord",
+    "one-dark",
+    "atom-one-light",
+    "tokyo-dark",
+    "gruvbox",
+    "dracula",
+    "catppuccin-mocha",
+    "catppuccin-macchiato",
+    "catppuccin-frappe",
+    "catppuccin-latte",
+    "rose-pine",
+    "rose-pine-moon",
+    "rose-pine-dawn",
+    "monokai",
+    "solarized-dark",
+    "solarized-light",
+    "flexoki",
+]
 
 
 class SettingsSaved(Message):

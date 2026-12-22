@@ -67,6 +67,7 @@ class MainScreen(Screen):
 
     def on_mount(self) -> None:
         self._mark_active("generate")
+        self.call_after_refresh(self.show_view, "generate")
 
     @on(ShowView)
     def _show(self, message: ShowView) -> None:

@@ -72,8 +72,9 @@ class PromptsView(Container):
                 )
 
     def on_mount(self) -> None:
-        self.query_one("#prompt-dir", Input).value = config.load_gen_config().get(
-            "prompt_dir") or ""
+        inp = self.query_one("#prompt-dir", Input)
+        inp.value = config.load_gen_config().get("prompt_dir") or ""
+        self.call_after_refresh(inp.refresh, layout=True)
 
     # ---------------------------------------------------------------- running
 

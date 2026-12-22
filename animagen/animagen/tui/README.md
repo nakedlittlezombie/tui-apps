@@ -78,7 +78,10 @@ defaults); a running job is cancelled cooperatively on quit.
 ## Themes
 
 Settings → Theme offers `textual-dark`, `textual-light`, `nord`, `one-dark`,
-`tokyo-dark`, `gruvbox`, `dracula`. The choice is applied immediately and
+`atom-one-light`, `tokyo-dark`, `gruvbox`, `dracula`, `catppuccin-mocha`,
+`catppuccin-macchiato`, `catppuccin-frappe`, `catppuccin-latte`, `rose-pine`,
+`rose-pine-moon`, `rose-pine-dawn`, `monokai`, `solarized-dark`,
+`solarized-light`, and `flexoki`. The choice is applied immediately and
 persisted to `~/.config/animagen/tui.json`. (`one-dark` and `tokyo-dark` are
 aliases registered over Textual's built-in `atom-one-dark` / `tokyo-night`.)
 Toggle **Transparent background** in Settings → Appearance to keep the selected
