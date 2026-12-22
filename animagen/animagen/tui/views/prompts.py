@@ -255,7 +255,11 @@ class PromptsView(Container):
             self.query_one("#prompt-text", Static).update(ev["content"])
             self.query_one("#prompt-txt-file", Label).update(
                 Path(ev["txt_path"]).name)
-            issues = ev.get("issues") or []
+            issues = ev.get("issues")
+            if isinstance(issues, str):
+                # advisory_check returns the checker's raw output: a string
+                # with one issue per line. Iterate its lines, not its chars.
+                issues = [ln.strip() for ln in issues.splitlines() if ln.strip()]
             if issues:
                 self.notify("\n".join(f"- {issue}" for issue in issues),
                             title=f"Prompt advisory: {ev['name']}",
