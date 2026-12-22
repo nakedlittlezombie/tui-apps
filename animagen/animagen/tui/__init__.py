@@ -1,0 +1,1 @@
+"""Textual TUI for the animagen tooling (image generation + prompt generation)."""

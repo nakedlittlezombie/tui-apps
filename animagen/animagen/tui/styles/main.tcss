@@ -1,0 +1,216 @@
+/* Animagen TUI — uses built-in theme variables so themes apply automatically. */
+
+#body {
+    height: 1fr;
+}
+
+#sidebar {
+    width: 22;
+    min-width: 16;
+    border-right: solid $panel;
+    padding: 0 1;
+}
+
+#sidebar .section {
+    margin-top: 1;
+    color: $text-muted;
+    text-style: bold;
+    height: 1;
+}
+
+#sidebar Button.nav {
+    width: 100%;
+    margin: 0 0 1 0;
+}
+
+#sidebar Button.-active {
+    border: round $accent !important;
+}
+
+ContentSwitcher#views {
+    width: 1fr;
+    height: 1fr;
+}
+
+/* ---- run views (generate / prompts) ---- */
+
+.run-bar {
+    height: 3;
+    padding: 0 1;
+    align-vertical: middle;
+}
+
+.run-bar .field-label {
+    width: 12;
+    content-align: right middle;
+    padding-right: 1;
+    color: $text-muted;
+}
+
+.run-bar Input {
+    width: 1fr;
+}
+
+.run-bar Button {
+    margin-left: 1;
+}
+
+.progress-row {
+    height: 3;
+    padding: 0 1;
+    align-vertical: middle;
+}
+
+.progress-row ProgressBar {
+    width: 1fr;
+    margin-right: 1;
+}
+
+.progress-row .status {
+    width: 46;
+    color: $text-muted;
+}
+
+.panes {
+    height: 1fr;
+    padding: 0 1 1 1;
+}
+
+.pane {
+    width: 1fr;
+    height: 1fr;
+    border: round $panel;
+    padding: 0 1;
+}
+
+.pane-right {
+    margin-left: 1;
+}
+
+/* The image pane gets twice the width so chafa previews stay sharp. */
+.pane-wide {
+    width: 2fr;
+}
+
+.pane-title {
+    height: 1;
+    text-style: bold;
+    color: $accent;
+}
+
+.pane-file {
+    height: 1;
+    color: $text-muted;
+}
+
+.pane VerticalScroll {
+    height: 1fr;
+    border-top: solid $panel;
+    margin-top: 1;
+}
+
+.pane ImagePreview {
+    height: 1fr;
+}
+
+/* ---- settings ---- */
+
+.section-box {
+    height: auto;
+    margin: 1 1 0 1;
+    border: round $panel;
+    padding: 0 1 1 1;
+}
+
+.section-title {
+    height: 1;
+    text-style: bold;
+    color: $accent;
+}
+
+.field {
+    height: 3;
+    align-vertical: middle;
+}
+
+.field .field-label {
+    width: 24;
+    color: $text-muted;
+    content-align: right middle;
+    padding-right: 1;
+}
+
+.field Input {
+    width: 1fr;
+    margin-right: 2;
+}
+
+#set-system {
+    height: 10;
+    border: round $panel;
+}
+
+.save-bar {
+    height: 3;
+    margin: 1;
+    align-vertical: middle;
+}
+
+.save-bar Button {
+    margin-right: 1;
+    min-width: 10;
+}
+
+.save-bar .status {
+    color: $success;
+    margin-left: 2;
+}
+
+/* ---- compact, rounded controls (override Textual defaults) ---- */
+
+Button {
+    min-width: 8;
+    border: round $border !important;
+}
+
+Button:hover {
+    border: round $border !important;
+}
+
+Button.-primary {
+    border: round $primary !important;
+}
+
+Button.-success {
+    border: round $success !important;
+}
+
+Button.-warning {
+    border: round $warning !important;
+}
+
+Button.-error {
+    border: round $error !important;
+}
+
+Button:disabled {
+    border: round $border-blurred !important;
+}
+
+Input {
+    padding: 0 1;
+    border: round $border;
+}
+
+Input:focus {
+    border: round $accent;
+}
+
+Select {
+    padding: 0 1;
+    border: round $border;
+}
+
+Select:focus-within {
+    border: round $accent;
+}
