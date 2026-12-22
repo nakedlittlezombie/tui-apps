@@ -9,6 +9,10 @@ A Textual-based terminal UI that wraps the two scripts in this repo:
 - **Prompts** — drives `prompt/anima_prompt.py` (Anima prompt generation via
   an OpenAI-compatible vision endpoint) with the source image and the
   generated prompt text side by side while the next image is processed.
+- **Browser** — browse the filesystem with live image/text previews; opening
+  an image shows it full-width with a **Generate prompt** button, and opening a
+  text file launches a modal Vim-like editor (`NORMAL`/`INSERT`) with **Save**
+  and **Generate** buttons.
 - **Settings** — per-script settings plus a theme selector.
 
 Both jobs run in worker threads inside the TUI process (no subprocesses), so
@@ -46,6 +50,7 @@ python3 -m animagen.tui
 |-----|--------|
 | `g` | Generate view |
 | `p` | Prompts view |
+| `b` | Browser view |
 | `s` | Settings view |
 | `q` | Quit |
 
@@ -58,7 +63,9 @@ defaults); a running job is cancelled cooperatively on quit.
 - **Generate**: left pane shows the positive prompt + settings of the file
   currently being processed; right pane shows the most recently completed
   image (chafa) with its prompt beneath, at twice the width of the text pane
-  so previews stay sharp. Progress bar + status line at the bottom of the
+  so previews stay sharp. The **Overwrite existing images** checkbox controls
+  whether `.txt` files that already have a matching `.png` are regenerated
+  (skipped when unticked). Progress bar + status line at the bottom of the
   pane.
 - **Prompts**: left pane shows the image currently being prompted; right pane
   shows the prompt text of the most recently completed image. Both panes keep

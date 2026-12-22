@@ -9,7 +9,7 @@ from typing import Any
 from textual import on
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.message import Message
-from textual.widgets import Button, Input, Label, ProgressBar, Static
+from textual.widgets import Button, Checkbox, Input, Label, ProgressBar, Static
 
 from .. import config
 from ..scripts import GEN
@@ -42,6 +42,12 @@ class GenerateView(Container):
             yield Button("Browse", id="gen-browse")
             yield Button("Start", id="gen-start", variant="success")
             yield Button("Stop", id="gen-stop", variant="error", disabled=True)
+        with Horizontal(classes="options-row"):
+            yield Checkbox(
+                "Overwrite existing images",
+                value=False,
+                id="gen-overwrite",
+            )
         with Horizontal(classes="progress-row"):
             yield ProgressBar(total=100, show_eta=False, id="gen-progress")
             yield Label("idle", id="gen-status", classes="status")
@@ -111,6 +117,7 @@ class GenerateView(Container):
         gcfg["caption_dir"] = directory
         config.save_gen_config(gcfg)
 
+        overwrite = self.query_one("#gen-overwrite", Checkbox).value
         self._set_running(True)
         bar = self.query_one("#gen-progress", ProgressBar)
         bar.update(total=100, progress=0)
@@ -122,11 +129,12 @@ class GenerateView(Container):
         self._stop_event.clear()
         # Daemon thread: quitting the app never waits on a stuck job.
         self._thread = threading.Thread(
-            target=self._run, args=(directory, config.load_gen_config()),
+            target=self._run,
+            args=(directory, config.load_gen_config(), overwrite),
             name="animagen-generate", daemon=True)
         self._thread.start()
 
-    def _run(self, directory: str, cfg: dict) -> None:
+    def _run(self, directory: str, cfg: dict, overwrite: bool = False) -> None:
         """Runs on a daemon thread; posts events back to the app."""
 
         def emit(ev: dict) -> None:
@@ -142,6 +150,7 @@ class GenerateView(Container):
                 cfg=float(cfg.get("cfg", 4.0)),
                 comfy_url=(cfg.get("comfy_url") or GEN.DEFAULT_COMFY_URL).rstrip("/"),
                 model=cfg.get("model", ""),
+                overwrite=overwrite,
                 on_event=emit,
                 should_stop=self._stop_event.is_set,
             )
@@ -155,6 +164,7 @@ class GenerateView(Container):
         self.query_one("#gen-start", Button).disabled = running
         self.query_one("#gen-stop", Button).disabled = not running
         self.query_one("#gen-dir", Input).disabled = running
+        self.query_one("#gen-overwrite", Checkbox).disabled = running
 
     @on(Button.Pressed, "#gen-stop")
     def action_stop(self) -> None:

@@ -141,6 +141,84 @@ ContentSwitcher#views {
     height: 1fr;
 }
 
+/* ---- browser ---- */
+
+#browser-switcher,
+#browser-mode-list,
+#browser-mode-image,
+#browser-mode-editor {
+    height: 1fr;
+}
+
+.browser-list-pane {
+    width: 1fr;
+}
+
+#browser-list {
+    height: 1fr;
+    border-top: solid $panel;
+    margin-top: 1;
+}
+
+#browser-preview-switch {
+    height: 1fr;
+    border-top: solid $panel;
+    margin-top: 1;
+}
+
+.browser-empty {
+    color: $text-muted;
+    padding: 1 2;
+}
+
+.browser-action-bar {
+    height: 3;
+    padding: 0 1;
+    align-vertical: middle;
+}
+
+.browser-action-bar Button {
+    margin-right: 1;
+}
+
+.browser-status {
+    color: $text-muted;
+    margin-left: 1;
+    width: 1fr;
+}
+
+.browser-detail-pane {
+    margin: 0 1 1 1;
+    height: 1fr;
+}
+
+.browser-vim-hint {
+    padding: 0 2;
+    color: $text-muted;
+}
+
+.vim-mode {
+    min-width: 8;
+    content-align: center middle;
+    text-style: bold;
+    color: $primary;
+    padding: 0 1;
+    margin-left: 1;
+}
+
+.vim-mode.-insert {
+    color: $success;
+}
+
+#browser-editor {
+    height: 1fr;
+    border: round $border;
+}
+
+#browser-editor.-insert {
+    border: round $success;
+}
+
 /* ---- settings ---- */
 
 .section-box {
@@ -325,6 +403,7 @@ Select:focus-within > SelectCurrent {
 .-transparent-bg Checkbox > .toggle--label,
 .-transparent-bg ListView,
 .-transparent-bg ListItem,
+.-transparent-bg #browser-editor,
 .-transparent-bg DirectoryPicker,
 .-transparent-bg DirectoryPicker > Vertical,
 .-transparent-bg Toast,

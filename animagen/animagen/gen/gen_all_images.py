@@ -198,9 +198,13 @@ def generate_all(caption_dir: str,
                  cfg: float = DEFAULT_CFG,
                  comfy_url: str = DEFAULT_COMFY_URL,
                  model: str = "",
+                 overwrite: bool = False,
                  on_event: EventSink = None,
                  should_stop: StopCheck = None) -> dict:
     """Generate images for every ``.txt`` in *caption_dir*.
+
+    When *overwrite* is False, any ``.txt`` that already has a matching
+    ``<stem>.png`` file in *caption_dir* is skipped.
 
     Progress is reported through *on_event* (dicts with a ``type`` key):
     ``scan``, ``file``, ``stage`` (submitting/sampling/downloading),
@@ -236,7 +240,12 @@ def generate_all(caption_dir: str,
             cancelled = True
             break
         path = os.path.join(caption_dir, fname)
+        out_path = os.path.join(caption_dir, f"{os.path.splitext(fname)[0]}.png")
         emit("file", index=index, total=len(files), name=fname, path=path)
+        if not overwrite and os.path.exists(out_path):
+            skipped += 1
+            emit("skip", index=index, name=fname, reason="image already exists")
+            continue
         try:
             pos_prompt, settings = extract(path, steps, cfg)
             if not pos_prompt:
@@ -350,6 +359,8 @@ def main(argv=None) -> int:
     ap.add_argument("--cfg", type=float, help=f"default CFG when a caption has no SETTINGS (default {DEFAULT_CFG})")
     ap.add_argument("--url", help=f"ComfyUI base URL (default {DEFAULT_COMFY_URL})")
     ap.add_argument("--model", help="UNET model name; overrides the workflow's own (node 60:44)")
+    ap.add_argument("--overwrite", action="store_true",
+                    help="regenerate images even when <stem>.png already exists")
     args = ap.parse_args(argv)
 
     interactive = sys.stdin.isatty()
@@ -380,7 +391,8 @@ def main(argv=None) -> int:
         summary = generate_all(caption_dir, workflow_path=args.workflow,
                                steps=steps, cfg=cfg,
                                comfy_url=(args.url or DEFAULT_COMFY_URL).rstrip("/"),
-                               model=args.model or "")
+                               model=args.model or "",
+                               overwrite=args.overwrite)
     except (FileNotFoundError, NotADirectoryError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

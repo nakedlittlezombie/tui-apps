@@ -40,6 +40,7 @@ class AnimagenApp(App):
     BINDINGS: ClassVar[list[Binding]] = [
         ("g", "app_view('generate')", "Generate"),
         ("p", "app_view('prompts')", "Prompts"),
+        ("b", "app_view('browser')", "Browser"),
         ("s", "app_view('settings')", "Settings"),
         ("q", "quit", "Quit"),
     ]

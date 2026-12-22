@@ -1,9 +1,6 @@
 """Main screen: sidebar navigation + view switcher."""
 from __future__ import annotations
 
-import shlex
-import shutil
-import subprocess
 from typing import ClassVar
 
 from textual import on
@@ -14,11 +11,12 @@ from textual.message import Message
 from textual.screen import Screen
 from textual.widgets import Button, ContentSwitcher, Footer, Header, Label
 
-from .. import config
+from .preview_helper import open_external
 
 VIEW_TITLES = {
     "generate": "Generate images",
     "prompts": "Generate prompts",
+    "browser": "Browse files",
     "settings": "Settings",
 }
 
@@ -37,6 +35,7 @@ class MainScreen(Screen):
     BINDINGS: ClassVar[list[Binding]] = [
         ("g", "show('generate')", "Generate"),
         ("p", "show('prompts')", "Prompts"),
+        ("b", "show('browser')", "Browser"),
         ("s", "show('settings')", "Settings"),
         ("o", "open_image", "Open image"),
         ("f", "toggle_image_focus", "Focus image"),
@@ -54,14 +53,17 @@ class MainScreen(Screen):
                 yield Label("RUN", classes="section")
                 yield Button("Generate", id="nav-generate", classes="nav")
                 yield Button("Prompts", id="nav-prompts", classes="nav")
+                yield Button("Browser", id="nav-browser", classes="nav")
                 yield Label("CONFIG", classes="section")
                 yield Button("Settings", id="nav-settings", classes="nav")
             with ContentSwitcher(id="views", initial="view-generate"):
+                from .browser import BrowserView
                 from .generate import GenerateView
                 from .prompts import PromptsView
                 from .settings import SettingsView
                 yield GenerateView(id="view-generate")
                 yield PromptsView(id="view-prompts")
+                yield BrowserView(id="view-browser")
                 yield SettingsView(id="view-settings")
         yield Footer()
 
@@ -82,7 +84,7 @@ class MainScreen(Screen):
         self.app.sub_title = VIEW_TITLES[name]
         self._mark_active(name)
         # Keep keyboard focus on the active view's nav button. A stale focus
-        # (left on another view's controls after g/p/s navigation) would let
+        # (left on another view's controls after g/p/b/s navigation) would let
         # a stray Enter/Space trigger the wrong view or action.
         self.query_one(f"#nav-{name}", Button).focus()
 
@@ -105,7 +107,7 @@ class MainScreen(Screen):
         if not path:
             self.notify("No image to open yet", severity="warning")
             return
-        self._open_external(path)
+        open_external(self, path)
 
     def action_toggle_image_focus(self) -> None:
         """Toggle the image pane to full width (hides the text pane)."""
@@ -114,25 +116,11 @@ class MainScreen(Screen):
             toggler()
 
     def _active_run_view(self):
-        """The generate/prompts view currently shown, else None."""
-        if self._current not in ("generate", "prompts"):
+        """The generate/prompts/browser view currently shown, else None."""
+        if self._current not in ("generate", "prompts", "browser"):
             return None
         return self.query_one(f"#view-{self._current}")
 
     def _current_image_path(self) -> str | None:
         getter = getattr(self._active_run_view(), "current_image", None)
         return getter() if getter is not None else None
-
-    def _open_external(self, path: str) -> None:
-        """Launch the configured viewer on *path* without blocking the TUI."""
-        viewer = (config.load_tui_config().get("viewer") or "xdg-open").strip()
-        cmd = shlex.split(viewer)
-        if not cmd or shutil.which(cmd[0]) is None:
-            self.notify(f"Image viewer not found: {viewer or '(empty)'}",
-                        severity="error")
-            return
-        try:
-            subprocess.Popen([*cmd, path], stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
-        except OSError as e:
-            self.notify(f"Could not open image: {e}", severity="error")

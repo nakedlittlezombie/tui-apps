@@ -32,6 +32,7 @@ TUI_DEFAULTS: dict[str, Any] = {
     "theme": "textual-dark",
     "viewer": "xdg-open",
     "transparent": False,
+    "browse_dir": "",
 }
 
 
