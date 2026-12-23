@@ -6,4 +6,3 @@ dist/
 build/
 *.egg-info/
 .venv/
-scriptrunner/scripts/
