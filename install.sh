@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 #
-# Install or uninstall TUI apps from https://github.com/nakedlittlezombie/tui-apps
+# Install, update, or uninstall TUI apps from https://github.com/nakedlittlezombie/tui-apps
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/nakedlittlezombie/tui-apps/main/install.sh | bash
-#   ./install.sh              # open the interactive selection window
-#   ./install.sh <app>        # non-interactive install of a single app
+#   ./install.sh                  # open the interactive selection window
+#   ./install.sh <app>            # non-interactive install of a single app
+#   ./install.sh --update [app]   # non-interactive update of one or all installed apps
 #
-# Installed apps are pre-ticked. Tick an app to install it, or untick it to
-# uninstall it, then press Enter to apply. Each app is managed as an isolated
-# global tool with uv; console commands land in ~/.local/bin.
+# Installed apps are pre-ticked. Tick an app to install it, untick it to
+# uninstall it, or press 'u' on an installed app to update it, then press Enter
+# to apply. Each app is managed as an isolated global tool with uv; console
+# commands land in ~/.local/bin.
 
 set -euo pipefail
 
@@ -45,6 +47,65 @@ is_installed() {
     uv tool list 2>/dev/null | grep -qE "^${app}([[:space:]]|$)"
 }
 
+get_installed_commit() {
+    local app="$1"
+    if ! command -v uv >/dev/null 2>&1; then
+        return 0
+    fi
+    local tool_dir
+    tool_dir="$(uv tool dir 2>/dev/null || true)"
+    [[ -n "$tool_dir" && -d "$tool_dir/$app" ]] || return 0
+
+    local direct_url=""
+    local candidate
+    for candidate in "$tool_dir/$app"/lib/*/site-packages/"${app}"-*.dist-info/direct_url.json; do
+        if [[ -f "$candidate" ]]; then
+            direct_url="$candidate"
+            break
+        fi
+    done
+    [[ -n "$direct_url" ]] || return 0
+
+    sed -n 's/.*"commit_id"[[:space:]]*:[[:space:]]*"\([0-9a-fA-F]\{7,40\}\)".*/\1/p' "$direct_url" | head -n1
+}
+
+# Echoes "1" if <app>/ has commits between <commit> and $BRANCH, "0" otherwise.
+# Returns non-zero if the remote check fails (offline / rate limit).
+check_app_update() {
+    local app="$1"
+    local commit="$2"
+    [[ -n "$commit" ]] || return 1
+
+    local resp
+    resp="$(curl -fsSL --max-time 5 \
+        -H "Accept: application/vnd.github+json" \
+        -H "User-Agent: tui-apps-installer" \
+        "https://api.github.com/repos/$REPO/compare/${commit}...${BRANCH}" 2>/dev/null)" || return 1
+
+    if command -v python3 >/dev/null 2>&1; then
+        printf '%s' "$resp" | python3 -c '
+import json, sys
+app = sys.argv[1]
+data = json.load(sys.stdin)
+if data.get("ahead_by", 0) == 0:
+    print("0")
+    raise SystemExit(0)
+prefix = app + "/"
+changed = any((f.get("filename") or "").startswith(prefix) for f in data.get("files", []))
+print("1" if changed else "0")
+' "$app" 2>/dev/null || return 1
+    else
+        # Fallback without python3: check if ahead_by > 0 and filename mentions "<app>/".
+        if printf '%s' "$resp" | grep -qE '"ahead_by"[[:space:]]*:[[:space:]]*0([^0-9]|$)'; then
+            printf '0\n'
+        elif printf '%s' "$resp" | grep -qE "\"filename\"[[:space:]]*:[[:space:]]*\"${app}/"; then
+            printf '1\n'
+        else
+            printf '0\n'
+        fi
+    fi
+}
+
 install_app() {
     local app="$1"
     if ! curl -fsS -o /dev/null "https://raw.githubusercontent.com/$REPO/$BRANCH/$app/pyproject.toml"; then
@@ -57,6 +118,17 @@ install_app() {
     uv tool install "git+https://github.com/$REPO@$BRANCH#subdirectory=$app"
 }
 
+update_app() {
+    local app="$1"
+    if ! curl -fsS -o /dev/null "https://raw.githubusercontent.com/$REPO/$BRANCH/$app/pyproject.toml"; then
+        echo "error: no app '$app' in $REPO (branch: $BRANCH)" >&2
+        return 1
+    fi
+    ensure_uv
+    echo "updating $app from github.com/$REPO ($BRANCH) ..."
+    uv tool install --reinstall --force "git+https://github.com/$REPO@$BRANCH#subdirectory=$app"
+}
+
 uninstall_app() {
     local app="$1"
     if ! command -v uv >/dev/null 2>&1; then
@@ -67,8 +139,39 @@ uninstall_app() {
     uv tool uninstall "$app"
 }
 
-# Non-interactive shortcut: install.sh <app>
+# Non-interactive shortcuts:
+#   install.sh --update [app]
+#   install.sh <app>
 if [[ $# -ge 1 ]]; then
+    if [[ "$1" == "--update" || "$1" == "update" ]]; then
+        if [[ $# -ge 2 ]]; then
+            update_app "$2"
+            check_path
+            exit 0
+        fi
+        updated=0
+        for entry in "${APPS[@]}"; do
+            name="${entry%%|*}"
+            if is_installed "$name"; then
+                commit="$(get_installed_commit "$name")"
+                status="$(check_app_update "$name" "$commit" 2>/dev/null || echo "unknown")"
+                if [[ "$status" == "1" ]]; then
+                    update_app "$name"
+                    ((updated += 1))
+                elif [[ "$status" == "0" ]]; then
+                    echo "$name is up to date."
+                else
+                    echo "could not check updates for $name; skipping (pass '$name' to force update)."
+                fi
+            fi
+        done
+        if [[ "$updated" -eq 0 ]]; then
+            echo "No updates applied."
+        else
+            check_path
+        fi
+        exit 0
+    fi
     install_app "$1"
     check_path
     exit 0
@@ -86,6 +189,8 @@ names=()
 descs=()
 installed=()
 selected=()
+has_update=()
+updating=()
 
 for entry in "${APPS[@]}"; do
     name="${entry%%|*}"
@@ -95,9 +200,19 @@ for entry in "${APPS[@]}"; do
     if is_installed "$name"; then
         installed+=(1)
         selected+=(1)
+        commit="$(get_installed_commit "$name")"
+        upd="$(check_app_update "$name" "$commit" 2>/dev/null || echo "0")"
+        if [[ "$upd" == "1" ]]; then
+            has_update+=(1)
+        else
+            has_update+=(0)
+        fi
+        updating+=(0)
     else
         installed+=(0)
         selected+=(0)
+        has_update+=(0)
+        updating+=(0)
     fi
 done
 
@@ -134,16 +249,18 @@ repeat_char() {
 }
 
 draw() {
-    local box_w=72
+    local box_w=76
     local inner_w=$((box_w - 2))
-    local line i mark tag row_text pad_len
-    local to_install=0 to_remove=0
+    local i mark tag row_text pad_len
+    local to_install=0 to_update=0 to_remove=0
 
     for ((i = 0; i < count; i++)); do
         if [[ "${installed[i]}" -eq 0 && "${selected[i]}" -eq 1 ]]; then
             ((to_install += 1))
         elif [[ "${installed[i]}" -eq 1 && "${selected[i]}" -eq 0 ]]; then
             ((to_remove += 1))
+        elif [[ "${installed[i]}" -eq 1 && "${updating[i]}" -eq 1 ]]; then
+            ((to_update += 1))
         fi
     done
 
@@ -154,7 +271,7 @@ draw() {
         printf '\033[H\033[2J'
         printf '╭%s╮\n' "$border"
 
-        local title="  tui-apps · Select apps to install / uninstall"
+        local title="  tui-apps · Select apps to install / update / uninstall"
         pad_len=$((inner_w - ${#title}))
         ((pad_len < 0)) && pad_len=0
         printf '│\033[1m%s\033[0m%s│\n' "$title" "$(repeat_char ' ' "$pad_len")"
@@ -171,6 +288,10 @@ draw() {
                 tag=' [+ install]'
             elif [[ "${installed[i]}" -eq 1 && "${selected[i]}" -eq 0 ]]; then
                 tag=' [- uninstall]'
+            elif [[ "${installed[i]}" -eq 1 && "${updating[i]}" -eq 1 ]]; then
+                tag=' [↑ update]'
+            elif [[ "${installed[i]}" -eq 1 && "${has_update[i]}" -eq 1 ]]; then
+                tag=' (update available)'
             elif [[ "${installed[i]}" -eq 1 ]]; then
                 tag=' (installed)'
             else
@@ -199,12 +320,12 @@ draw() {
         done
 
         printf '├%s┤\n' "$border"
-        local summary="  Changes: +${to_install} to install, -${to_remove} to uninstall"
+        local summary="  Changes: +${to_install} install, ↑${to_update} update, -${to_remove} uninstall"
         pad_len=$((inner_w - ${#summary}))
         ((pad_len < 0)) && pad_len=0
         printf '│%s%s│\n' "$summary" "$(repeat_char ' ' "$pad_len")"
 
-        local hint="  ↑/↓ or j/k: move  Space: tick  a: all  Enter: apply  q/Esc: cancel"
+        local hint="  ↑/↓ j/k: move  Space: tick  u: update  a: all  Enter: apply  q: quit"
         pad_len=$((inner_w - ${#hint}))
         ((pad_len < 0)) && pad_len=0
         printf '│\033[2m%s%s\033[0m│\n' "$hint" "$(repeat_char ' ' "$pad_len")"
@@ -236,8 +357,19 @@ while true; do
         " ")
             if [[ "${selected[cursor]}" -eq 1 ]]; then
                 selected[cursor]=0
+                updating[cursor]=0
             else
                 selected[cursor]=1
+            fi
+            ;;
+        u|U)
+            if [[ "${installed[cursor]}" -eq 1 ]]; then
+                if [[ "${updating[cursor]}" -eq 1 ]]; then
+                    updating[cursor]=0
+                else
+                    selected[cursor]=1
+                    updating[cursor]=1
+                fi
             fi
             ;;
         a|A)
@@ -251,6 +383,9 @@ while true; do
             target=$((1 - all_on))
             for ((i = 0; i < count; i++)); do
                 selected[i]=$target
+                if [[ "$target" -eq 0 ]]; then
+                    updating[i]=0
+                fi
             done
             ;;
         ""|$'\n'|$'\r')
@@ -272,16 +407,19 @@ if [[ "$apply" -eq 0 ]]; then
 fi
 
 to_install=()
+to_update=()
 to_uninstall=()
 for ((i = 0; i < count; i++)); do
     if [[ "${installed[i]}" -eq 0 && "${selected[i]}" -eq 1 ]]; then
         to_install+=("${names[i]}")
     elif [[ "${installed[i]}" -eq 1 && "${selected[i]}" -eq 0 ]]; then
         to_uninstall+=("${names[i]}")
+    elif [[ "${installed[i]}" -eq 1 && "${updating[i]}" -eq 1 ]]; then
+        to_update+=("${names[i]}")
     fi
 done
 
-if [[ "${#to_install[@]}" -eq 0 && "${#to_uninstall[@]}" -eq 0 ]]; then
+if [[ "${#to_install[@]}" -eq 0 && "${#to_update[@]}" -eq 0 && "${#to_uninstall[@]}" -eq 0 ]]; then
     echo "No changes."
     exit 0
 fi
@@ -290,10 +428,14 @@ for app in "${to_uninstall[@]}"; do
     uninstall_app "$app"
 done
 
+for app in "${to_update[@]}"; do
+    update_app "$app"
+done
+
 for app in "${to_install[@]}"; do
     install_app "$app"
 done
 
-if [[ "${#to_install[@]}" -gt 0 ]]; then
+if [[ "${#to_install[@]}" -gt 0 || "${#to_update[@]}" -gt 0 ]]; then
     check_path
 fi

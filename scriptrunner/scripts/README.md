@@ -1,7 +1,8 @@
 # scripts/
 
-Drop any `.sh` (Bash) or `.py` (Python) script in this folder and it will
-automatically appear in **ScriptRunner**.
+Save each `.sh` (Bash) or `.py` (Python) script in its own subfolder here
+(e.g. `my_script/my_script.sh`) and it will automatically appear in
+**ScriptRunner**.
 
 ## Metadata header
 

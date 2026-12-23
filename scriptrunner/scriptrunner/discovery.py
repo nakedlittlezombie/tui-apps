@@ -79,32 +79,56 @@ def _parse_header(path: Path) -> dict[str, str]:
     return meta
 
 
+def _script_from_file(entry: Path, *, root: Path) -> ScriptInfo | None:
+    runner = SUPPORTED_EXTS.get(entry.suffix.lower())
+    if runner is None:
+        return None
+    meta = _parse_header(entry)
+    default_stem = entry.stem
+    if entry.parent != root and default_stem.lower() in ("main", "app", "script", "run"):
+        default_stem = entry.parent.name
+    name = meta.get("name") or default_stem.replace("_", " ").replace("-", " ").title()
+    description = meta.get("description") or f"{runner.title()} script ({entry.name})"
+    req_raw = meta.get("requires", "")
+    requires = tuple(r.strip() for r in req_raw.split(",") if r.strip())
+    return ScriptInfo(
+        path=entry,
+        name=name,
+        description=description,
+        runner=runner,
+        requires=requires,
+    )
+
+
 def discover_scripts(directory: Path | None = None) -> list[ScriptInfo]:
-    """Return sorted ``ScriptInfo`` items for supported scripts in *directory*."""
+    """Return sorted ``ScriptInfo`` items for supported scripts in *directory*.
+
+    Scripts are expected in their own subfolder (``<dir>/<name>/<script>.sh`` or
+    ``.py``). Loose top-level scripts are also discovered for backwards compatibility.
+    """
     root = directory if directory is not None else resolve_scripts_dir()
     if not root.is_dir():
         return []
     items: list[ScriptInfo] = []
     for entry in sorted(root.iterdir(), key=lambda p: p.name.lower()):
-        if not entry.is_file() or entry.name.startswith("."):
+        if entry.name.startswith("."):
             continue
-        runner = SUPPORTED_EXTS.get(entry.suffix.lower())
-        if runner is None:
-            continue
-        meta = _parse_header(entry)
-        name = meta.get("name") or entry.stem.replace("_", " ").replace("-", " ").title()
-        description = meta.get("description") or f"{runner.title()} script ({entry.name})"
-        req_raw = meta.get("requires", "")
-        requires = tuple(r.strip() for r in req_raw.split(",") if r.strip())
-        items.append(
-            ScriptInfo(
-                path=entry,
-                name=name,
-                description=description,
-                runner=runner,
-                requires=requires,
-            )
-        )
+        if entry.is_dir():
+            try:
+                children = sorted(entry.iterdir(), key=lambda p: p.name.lower())
+            except OSError:
+                continue
+            for child in children:
+                if not child.is_file() or child.name.startswith("."):
+                    continue
+                info = _script_from_file(child, root=root)
+                if info is not None:
+                    items.append(info)
+        elif entry.is_file():
+            info = _script_from_file(entry, root=root)
+            if info is not None:
+                items.append(info)
+    items.sort(key=lambda s: (s.name.lower(), str(s.path).lower()))
     return items
 
 

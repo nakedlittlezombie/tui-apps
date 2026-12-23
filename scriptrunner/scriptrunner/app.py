@@ -168,37 +168,60 @@ class MoveScriptsModal(ModalScreen[str]):
         self.dismiss("cancel")
 
 
-class SettingsModal(ModalScreen[str | None]):
-    """Settings modal for scripts directory, theme, and transparency."""
+class SettingsModal(ModalScreen[dict[str, str] | None]):
+    """Settings modal for scripts directory, GitHub sync, theme, and transparency."""
 
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("escape", "cancel", "Cancel", priority=True),
     ]
 
-    def __init__(self, current_dir: str, current_theme: str, transparent: bool) -> None:
+    def __init__(
+        self,
+        current_dir: str,
+        current_theme: str,
+        transparent: bool,
+        github_repo: str = "",
+        github_token: str = "",
+    ) -> None:
         super().__init__()
         self._current_dir = current_dir
         self._current_theme = current_theme if current_theme in THEME_CHOICES else "textual-dark"
         self._transparent = transparent
+        self._github_repo = github_repo
+        self._github_token = github_token
         self._loaded = False
 
     def compose(self) -> ComposeResult:
         with Vertical(id="settings-modal"):
             yield Label("Settings", id="settings-title")
-            yield Label("Scripts folder", classes="modal-label")
-            yield Input(value=self._current_dir, id="settings-dir-input")
-            yield Label("Theme", classes="modal-label")
-            yield Select(
-                [(t, t) for t in THEME_CHOICES],
-                value=self._current_theme,
-                id="settings-theme",
-                allow_blank=False,
-            )
-            yield Checkbox(
-                "Transparent background",
-                value=self._transparent,
-                id="settings-transparent",
-            )
+            with VerticalScroll(id="settings-fields"):
+                yield Label("Scripts folder", classes="modal-label")
+                yield Input(value=self._current_dir, id="settings-dir-input")
+                yield Label("GitHub repository (owner/repo)", classes="modal-label")
+                yield Input(
+                    value=self._github_repo,
+                    placeholder="owner/repo",
+                    id="settings-github-repo",
+                )
+                yield Label("GitHub token (optional for public repos)", classes="modal-label")
+                yield Input(
+                    value=self._github_token,
+                    placeholder="ghp_...",
+                    password=True,
+                    id="settings-github-token",
+                )
+                yield Label("Theme", classes="modal-label")
+                yield Select(
+                    [(t, t) for t in THEME_CHOICES],
+                    value=self._current_theme,
+                    id="settings-theme",
+                    allow_blank=False,
+                )
+                yield Checkbox(
+                    "Transparent background",
+                    value=self._transparent,
+                    id="settings-transparent",
+                )
             with Horizontal(id="settings-buttons"):
                 yield Button("Cancel", id="settings-cancel")
                 yield Button("Save", id="settings-save", variant="success")
@@ -227,7 +250,18 @@ class SettingsModal(ModalScreen[str | None]):
         if not raw:
             self.notify("Enter a scripts directory path", severity="warning")
             return
-        self.dismiss(str(Path(raw).expanduser().resolve()))
+        raw_repo = self.query_one("#settings-github-repo", Input).value.strip()
+        try:
+            normalized_repo = sync.normalize_repo(raw_repo)
+        except ValueError as e:
+            self.notify(str(e), severity="warning")
+            return
+        token = self.query_one("#settings-github-token", Input).value.strip()
+        self.dismiss({
+            "scripts_dir": str(Path(raw).expanduser().resolve()),
+            "github_repo": normalized_repo,
+            "github_token": token,
+        })
 
     @on(Button.Pressed, "#settings-save")
     def _save(self) -> None:
@@ -235,6 +269,14 @@ class SettingsModal(ModalScreen[str | None]):
 
     @on(Input.Submitted, "#settings-dir-input")
     def _submitted(self) -> None:
+        self._submit()
+
+    @on(Input.Submitted, "#settings-github-repo")
+    def _repo_submitted(self) -> None:
+        self._submit()
+
+    @on(Input.Submitted, "#settings-github-token")
+    def _token_submitted(self) -> None:
         self._submit()
 
     @on(Button.Pressed, "#settings-cancel")
@@ -402,7 +444,7 @@ class InstallScriptModal(ModalScreen[dict[str, str] | None]):
                     id="install-runner",
                     allow_blank=False,
                 )
-                yield Label("Filename in scripts folder", classes="modal-label")
+                yield Label("Filename (saved in its own folder)", classes="modal-label")
                 yield Input(value=self._source.name, id="install-filename")
             with Horizontal(id="install-buttons"):
                 yield Button("Cancel", id="install-cancel")
@@ -569,6 +611,17 @@ class SyncFinished(Message):
         super().__init__()
 
 
+class RepoSyncFinished(Message):
+    """Posted when GitHub repository sync completes."""
+
+    def __init__(self, target_dir: Path, count: int, repo: str, error: str = "") -> None:
+        self.target_dir = target_dir
+        self.count = count
+        self.repo = repo
+        self.error = error
+        super().__init__()
+
+
 class ScriptRunnerApp(App):
     """Browse scripts in a configured folder, install reqs, and run them."""
 
@@ -600,6 +653,7 @@ class ScriptRunnerApp(App):
                 self._needs_setup = True
         self._scripts: list[ScriptInfo] = []
         self._busy = False
+        self._syncing = False
         self._stop_event = threading.Event()
 
     def compose(self) -> ComposeResult:
@@ -609,8 +663,11 @@ class ScriptRunnerApp(App):
                 with Horizontal(id="scripts-header"):
                     yield Label("Scripts", classes="pane-title")
                     yield Button("Install", id="btn-install", variant="success")
-                    yield Button("Scan", id="btn-scan")
                     yield Button("Settings", id="btn-settings")
+                with Horizontal(id="scripts-toolbar"):
+                    yield Button("Scan", id="btn-scan")
+                    yield Button("Sync", id="btn-sync")
+                    yield Button("Download", id="btn-download")
                 yield Label(str(self._scripts_dir), id="scripts-dir", classes="pane-sub")
                 yield VerticalScroll(id="scripts-list")
             with Vertical(id="output-pane", classes="pane"):
@@ -658,6 +715,28 @@ class ScriptRunnerApp(App):
         cfg["transparent"] = bool(enabled)
         config.save_config(cfg)
 
+    def _set_syncing(self, syncing: bool) -> None:
+        self._syncing = syncing
+        self.query_one("#btn-sync", Button).disabled = syncing
+        self.query_one("#btn-download", Button).disabled = syncing
+
+    def _start_initial_download(self, target: Path) -> None:
+        if self._syncing:
+            self.notify("A sync or download is already running", severity="warning")
+            return
+        token = str(config.load_config().get("github_token", "") or "")
+        self._set_syncing(True)
+        self.query_one("#run-status", Label).update("downloading scripts ...")
+        self.query_one("#output-log", RichLog).write(
+            f"Downloading default scripts from {sync.DEFAULT_REPO} to {target} ..."
+        )
+        threading.Thread(
+            target=self._download_worker,
+            args=(target, token),
+            name="scriptrunner-download",
+            daemon=True,
+        ).start()
+
     def _prompt_first_run(self) -> None:
         default_dir = str(config.DEFAULT_SCRIPTS_DIR)
 
@@ -670,35 +749,48 @@ class ScriptRunnerApp(App):
             self._scripts_dir = target
             self._needs_setup = False
             self.query_one("#scripts-dir", Label).update(str(target))
-            self.query_one("#run-status", Label).update("downloading scripts ...")
-            self.query_one("#output-log", RichLog).write(
-                f"Downloading default scripts to {target} ..."
-            )
-            threading.Thread(
-                target=self._download_worker,
-                args=(target,),
-                name="scriptrunner-sync",
-                daemon=True,
-            ).start()
+            self._start_initial_download(target)
 
         self.push_screen(SetupDirModal(default_dir), after_setup)
 
-    def _download_worker(self, target: Path) -> None:
-        count, source = sync.download_scripts(target)
+    def _download_worker(self, target: Path, token: str = "") -> None:
+        count, source = sync.download_scripts(target, token=token)
         with contextlib.suppress(Exception):
             self.post_message(SyncFinished(target, count, source))
 
+    def _repo_sync_worker(self, target: Path, repo: str, token: str) -> None:
+        count, normalized, err = sync.sync_github_repo(target, repo, token)
+        with contextlib.suppress(Exception):
+            self.post_message(RepoSyncFinished(target, count, normalized, err))
+
     @on(SyncFinished)
     def _on_sync_finished(self, event: SyncFinished) -> None:
+        self._set_syncing(False)
         log = self.query_one("#output-log", RichLog)
         if event.count > 0:
             log.write(f"Downloaded {event.count} file(s) from {event.source}.")
             self.notify(
                 f"Saved {event.count} script file(s) to {event.target_dir}",
-                title="ScriptRunner",
+                title="Download complete",
             )
         else:
             log.write("No default scripts were downloaded (folder may already be populated).")
+        self.query_one("#run-status", Label).update("idle")
+        self._load_scripts()
+
+    @on(RepoSyncFinished)
+    def _on_repo_sync_finished(self, event: RepoSyncFinished) -> None:
+        self._set_syncing(False)
+        log = self.query_one("#output-log", RichLog)
+        if event.error:
+            log.write(f"[sync error] {event.error}")
+            self.notify(event.error, title="Sync failed", severity="error")
+        else:
+            log.write(f"Synced {event.count} file(s) from {event.repo} to {event.target_dir}.")
+            self.notify(
+                f"Synced {event.count} file(s) from {event.repo}",
+                title="Sync complete",
+            )
         self.query_one("#run-status", Label).update("idle")
         self._load_scripts()
 
@@ -738,7 +830,8 @@ class ScriptRunnerApp(App):
     def _start_script(self, script: ScriptInfo, reqs: list[Requirement]) -> None:
         self._stop_event.clear()
         log = self.query_one("#output-log", RichLog)
-        log.write(f"=== {script.name} ({script.path.name}) ===")
+        rel = f"{script.path.parent.name}/{script.path.name}" if script.path.parent != self._scripts_dir else script.path.name
+        log.write(f"=== {script.name} ({rel}) ===")
         self._set_running(True, f"running: {script.name}")
 
         def worker() -> None:
@@ -816,9 +909,50 @@ class ScriptRunnerApp(App):
     def _scan_pressed(self) -> None:
         self.action_scan_scripts()
 
+    @on(Button.Pressed, "#btn-sync")
+    def _sync_pressed(self) -> None:
+        self.action_sync_repo()
+
+    @on(Button.Pressed, "#btn-download")
+    def _download_pressed(self) -> None:
+        self.action_download_initial()
+
     @on(Button.Pressed, "#btn-settings")
     def _settings_pressed(self) -> None:
         self.action_open_settings()
+
+    def action_sync_repo(self) -> None:
+        if self._busy or self._syncing:
+            self.notify("Wait for the current task to finish", severity="warning")
+            return
+        cfg = config.load_config()
+        repo = str(cfg.get("github_repo", "") or "").strip()
+        token = str(cfg.get("github_token", "") or "").strip()
+        if not repo:
+            self.notify(
+                "Set a GitHub repository in Settings first",
+                title="Sync",
+                severity="warning",
+            )
+            self.action_open_settings()
+            return
+        self._set_syncing(True)
+        self.query_one("#run-status", Label).update(f"syncing {repo} ...")
+        self.query_one("#output-log", RichLog).write(
+            f"Syncing scripts from {repo} to {self._scripts_dir} ..."
+        )
+        threading.Thread(
+            target=self._repo_sync_worker,
+            args=(self._scripts_dir, repo, token),
+            name="scriptrunner-repo-sync",
+            daemon=True,
+        ).start()
+
+    def action_download_initial(self) -> None:
+        if self._busy or self._syncing:
+            self.notify("Wait for the current task to finish", severity="warning")
+            return
+        self._start_initial_download(self._scripts_dir)
 
     def action_install_script(self) -> None:
         if self._busy:
@@ -845,7 +979,10 @@ class ScriptRunnerApp(App):
                     self.notify(f"Install failed: {e}", severity="error")
                     return
                 self._load_scripts()
-                self.notify(f"Installed {dest.name}", title="ScriptRunner")
+                self.notify(
+                    f"Installed {dest.parent.name}/{dest.name}",
+                    title="ScriptRunner",
+                )
 
             self.push_screen(InstallScriptModal(picked), after_meta)
 
@@ -871,11 +1008,17 @@ class ScriptRunnerApp(App):
             return
         old_dir = self._scripts_dir
 
-        def after_settings(new_raw: str | None) -> None:
-            if not new_raw:
+        def after_settings(result: dict[str, str] | None) -> None:
+            if not result:
                 return
-            new_dir = Path(new_raw).expanduser().resolve()
+            cfg_now = config.load_config()
+            cfg_now["github_repo"] = result["github_repo"]
+            cfg_now["github_token"] = result["github_token"]
+            config.save_config(cfg_now)
+
+            new_dir = Path(result["scripts_dir"]).expanduser().resolve()
             if new_dir == old_dir:
+                self.notify("Settings saved", title="Settings")
                 return
 
             def after_move_choice(choice: str | None) -> None:
@@ -888,7 +1031,7 @@ class ScriptRunnerApp(App):
                         self.notify(f"Move failed: {e}", severity="error")
                         return
                     self.notify(
-                        f"Moved {moved} file(s)"
+                        f"Moved {moved} item(s)"
                         + (f", skipped {skipped}" if skipped else ""),
                         title="Settings",
                     )
@@ -908,6 +1051,8 @@ class ScriptRunnerApp(App):
                 str(old_dir),
                 str(cfg.get("theme", self.theme)),
                 bool(cfg.get("transparent", False)),
+                str(cfg.get("github_repo", "") or ""),
+                str(cfg.get("github_token", "") or ""),
             ),
             after_settings,
         )

@@ -14,6 +14,8 @@ DEFAULTS: dict[str, Any] = {
     "scripts_dir": "",
     "theme": "textual-dark",
     "transparent": False,
+    "github_token": "",
+    "github_repo": "",
 }
 
 
@@ -38,4 +40,5 @@ def save_config(cfg: dict[str, Any]) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(stored, f, indent=2)
         f.write("\n")
+    os.chmod(tmp, 0o600)
     os.replace(tmp, CONFIG_PATH)

@@ -49,14 +49,17 @@ Drop your own scripts into the folder at any time and click **Scan** (or press
 
 ## Scripts Folder Structure
 
-ScriptRunner scans the **top level** of your configured scripts folder for
-files with supported extensions (dotfiles are ignored):
+ScriptRunner expects each script to live in its own subfolder inside your
+configured scripts folder (dotfiles and dotfolders are ignored):
 
 ```text
 ~/scriptrunner-scripts/
-├── system_info.sh          # resolved as Bash script
-├── hello_python.py         # resolved as Python script
-└── my_custom_tool.sh       # your own script (picked up on Scan)
+├── system_info/
+│   └── system_info.sh      # resolved as Bash script
+├── hello_python/
+│   └── hello_python.py     # resolved as Python script
+└── my_custom_tool/
+    └── my_custom_tool.sh   # your own script (picked up on Scan)
 ```
 
 ### How runner, name, description, and requirements are resolved
@@ -111,9 +114,11 @@ the output live, and then automatically runs the script.
 
 | File | Contents |
 | --- | --- |
-| `~/.config/scriptrunner/config.json` | `scripts_dir`, `theme`, and `transparent` background toggle |
+| `~/.config/scriptrunner/config.json` | `scripts_dir`, `github_repo`, `github_token`, `theme`, and `transparent` background toggle |
 
-Set `SCRIPTRUNNER_DIR=/path/to/scripts` to temporarily override the folder.
+Use **Download** to pull the initial scripts from this repo into your scripts
+folder, and **Sync** to sync your configured GitHub repository (`github_repo`
+and optional `github_token` in **Settings**).
 
 ## Keyboard Shortcuts
 

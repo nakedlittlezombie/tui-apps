@@ -45,6 +45,15 @@
     margin-left: 1;
 }
 
+#scripts-toolbar {
+    height: 3;
+    align-vertical: middle;
+}
+
+#scripts-toolbar Button {
+    margin-right: 1;
+}
+
 #scripts-list {
     height: 1fr;
     border-top: solid $panel;
@@ -218,12 +227,14 @@ InstallScriptModal {
     padding: 1 2;
 }
 
-#install-fields {
+#install-fields,
+#settings-fields {
     height: auto;
-    max-height: 22;
+    max-height: 60vh;
 }
 
-#install-fields .modal-label {
+#install-fields .modal-label,
+#settings-fields .modal-label {
     margin-top: 0;
 }
 
