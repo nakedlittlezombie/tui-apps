@@ -228,6 +228,8 @@ class BrowserView(Container):
         self._active_text: str | None = None
         self._busy = False
         self._mode = "browse"
+        self._list_entries: list[tuple[str, str]] = []
+        self._page = 0
 
     # ---------------------------------------------------------------- layout
 
@@ -245,6 +247,12 @@ class BrowserView(Container):
                         yield Label("Files", classes="pane-title")
                         yield Label("", id="browser-dir-note", classes="pane-file")
                         yield ListView(id="browser-list")
+                        with Horizontal(classes="pager"):
+                            yield Button("◀", id="browser-prev",
+                                         classes="pager-btn", disabled=True)
+                            yield Label("", id="browser-page", classes="pager-label")
+                            yield Button("▶", id="browser-next",
+                                         classes="pager-btn", disabled=True)
                     with Vertical(classes="pane pane-right pane-wide"):
                         yield Label("Preview", classes="pane-title")
                         yield Label("", id="browser-preview-file", classes="pane-file")
@@ -344,11 +352,9 @@ class BrowserView(Container):
             tcfg["browse_dir"] = self._dir
             config.save_tui_config(tcfg)
 
-        view = self.query_one("#browser-list", ListView)
-        view.clear()
-        items: list[ListItem] = []
+        entries_found: list[tuple[str, str]] = []
         if path.parent != path:
-            items.append(ListItem(Label(".."), name=".."))
+            entries_found.append(("..", ".."))
         try:
             entries = sorted(
                 path.iterdir(),
@@ -358,8 +364,6 @@ class BrowserView(Container):
             self.notify(f"Cannot read directory: {e}", severity="error")
             return
 
-        shown = 0
-        total = 0
         for entry in entries:
             if entry.name.startswith("."):
                 continue
@@ -370,18 +374,46 @@ class BrowserView(Container):
                 if ext not in IMAGE_EXTS and ext not in TEXT_EXTS:
                     continue
                 label = entry.name
-            total += 1
-            if shown < MAX_LIST_ITEMS:
-                items.append(ListItem(Label(label), name=str(entry)))
-                shown += 1
+            entries_found.append((str(entry), label))
+        self._list_entries = entries_found
+        self._page = 0
+        self._render_page()
+        self._set_mode("browse")
+
+    def _render_page(self) -> None:
+        view = self.query_one("#browser-list", ListView)
+        view.clear()
+        entries = self._list_entries
+        total = len(entries)
+        pages = max(1, (total + MAX_LIST_ITEMS - 1) // MAX_LIST_ITEMS)
+        self._page = max(0, min(self._page, pages - 1))
+        start = self._page * MAX_LIST_ITEMS
+        end = min(total, start + MAX_LIST_ITEMS)
+        items = [ListItem(Label(label), name=name)
+                 for name, label in entries[start:end]]
         if items:
             view.extend(items)
-        note = (f"showing first {shown} of {total} item(s)"
-                if total > shown else f"{shown} item(s)")
+        if total > MAX_LIST_ITEMS:
+            note = f"showing {start + 1}-{end} of {total} item(s)"
+        else:
+            note = f"{total} item(s)"
         self.query_one("#browser-dir-note", Label).update(note)
+        self.query_one("#browser-page", Label).update(
+            f"{self._page + 1}/{pages}" if pages > 1 else "")
+        self.query_one("#browser-prev", Button).disabled = self._page == 0
+        self.query_one("#browser-next", Button).disabled = self._page >= pages - 1
         if view.children:
             view.index = 0
-        self._set_mode("browse")
+
+    def _page_by(self, delta: int) -> None:
+        pages = max(1, (len(self._list_entries) + MAX_LIST_ITEMS - 1)
+                   // MAX_LIST_ITEMS)
+        new_page = max(0, min(self._page + delta, pages - 1))
+        if new_page == self._page:
+            return
+        self._page = new_page
+        self._render_page()
+        self.query_one("#browser-list", ListView).focus()
 
     def _set_mode(self, mode: str) -> None:
         self._mode = mode
@@ -514,6 +546,14 @@ class BrowserView(Container):
     def _up(self) -> None:
         if self._dir:
             self._populate(str(Path(self._dir).parent))
+
+    @on(Button.Pressed, "#browser-prev")
+    def _prev_page(self) -> None:
+        self._page_by(-1)
+
+    @on(Button.Pressed, "#browser-next")
+    def _next_page(self) -> None:
+        self._page_by(1)
 
     @on(Button.Pressed, "#browser-img-back")
     def _img_back(self) -> None:

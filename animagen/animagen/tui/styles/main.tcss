@@ -160,6 +160,42 @@ ContentSwitcher#views {
     margin-top: 1;
 }
 
+.pager {
+    height: 1;
+    align-vertical: middle;
+    align-horizontal: center;
+}
+
+.pager .pager-btn {
+    height: 1;
+    width: 3;
+    min-width: 0;
+    padding: 0;
+    border: none !important;
+    background: transparent;
+    color: $accent;
+}
+
+.pager .pager-btn:hover,
+.pager .pager-btn:focus {
+    border: none !important;
+    background: transparent;
+    color: $accent-lighten-1;
+    text-style: bold;
+}
+
+.pager .pager-btn:disabled {
+    border: none !important;
+    color: $text-muted;
+}
+
+.pager .pager-label {
+    width: auto;
+    height: 1;
+    padding: 0 1;
+    color: $text-muted;
+}
+
 #browser-preview-switch {
     height: 1fr;
     border-top: solid $panel;
