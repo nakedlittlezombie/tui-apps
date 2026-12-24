@@ -33,6 +33,9 @@ from .preview_helper import open_external
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff", ".tif"}
 TEXT_EXTS = {".txt", ".md", ".json", ".yaml", ".yml", ".toml", ".csv", ".log"}
 MAX_PREVIEW_BYTES = 200_000
+# Cap the number of rows mounted at once: huge directories otherwise block
+# the UI thread for minutes before the first frame is drawn.
+MAX_LIST_ITEMS = 500
 
 
 class VimTextArea(TextArea):
@@ -343,8 +346,9 @@ class BrowserView(Container):
 
         view = self.query_one("#browser-list", ListView)
         view.clear()
+        items: list[ListItem] = []
         if path.parent != path:
-            view.append(ListItem(Label(".."), name=".."))
+            items.append(ListItem(Label(".."), name=".."))
         try:
             entries = sorted(
                 path.iterdir(),
@@ -355,18 +359,26 @@ class BrowserView(Container):
             return
 
         shown = 0
+        total = 0
         for entry in entries:
             if entry.name.startswith("."):
                 continue
             if entry.is_dir():
-                view.append(ListItem(Label(f"{entry.name}/"), name=str(entry)))
-                shown += 1
+                label = f"{entry.name}/"
             else:
                 ext = entry.suffix.lower()
-                if ext in IMAGE_EXTS or ext in TEXT_EXTS:
-                    view.append(ListItem(Label(entry.name), name=str(entry)))
-                    shown += 1
-        self.query_one("#browser-dir-note", Label).update(f"{shown} item(s)")
+                if ext not in IMAGE_EXTS and ext not in TEXT_EXTS:
+                    continue
+                label = entry.name
+            total += 1
+            if shown < MAX_LIST_ITEMS:
+                items.append(ListItem(Label(label), name=str(entry)))
+                shown += 1
+        if items:
+            view.extend(items)
+        note = (f"showing first {shown} of {total} item(s)"
+                if total > shown else f"{shown} item(s)")
+        self.query_one("#browser-dir-note", Label).update(note)
         if view.children:
             view.index = 0
         self._set_mode("browse")

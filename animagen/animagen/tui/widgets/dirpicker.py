@@ -11,6 +11,10 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Label, ListItem, ListView
 
+# Cap the number of rows mounted at once; huge directories would otherwise
+# block the UI thread while the picker opens.
+MAX_LIST_ITEMS = 500
+
 
 class DirectoryPicker(ModalScreen[str | None]):
     """Browse to a directory, or pick a file when *files* is true.
@@ -105,15 +109,20 @@ class DirectoryPicker(ModalScreen[str | None]):
             return
         view = self.query_one("#dp-list", ListView)
         view.clear()
+        items: list[ListItem] = []
         if path.parent != path:
-            view.append(ListItem(Label(".."), name=".."))
+            items.append(ListItem(Label(".."), name=".."))
         entries = sorted(path.iterdir(),
                          key=lambda p: (not p.is_dir(), p.name.lower()))
         for entry in entries:
             if entry.name.startswith("."):
                 continue
             if entry.is_dir() or self._files:
-                view.append(ListItem(Label(entry.name), name=str(entry)))
+                if len(items) >= MAX_LIST_ITEMS:
+                    break
+                items.append(ListItem(Label(entry.name), name=str(entry)))
+        if items:
+            view.extend(items)
         if view.children:
             view.index = 0
 
