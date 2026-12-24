@@ -1,6 +1,7 @@
 """Settings view: generation, prompt, and appearance configuration."""
 from __future__ import annotations
 
+import contextlib
 from typing import ClassVar
 
 import requests
@@ -55,6 +56,7 @@ class SettingsView(VerticalScroll):
         super().__init__(**kwargs)
         self._loaded = False
         self._models_url = ""
+        self._prompt_models_url = ""
 
     # ---------------------------------------------------------------- layout
 
@@ -87,7 +89,8 @@ class SettingsView(VerticalScroll):
                 yield Button("Test", id="set-api-test")
             with Horizontal(classes="field"):
                 yield Label("Model", classes="field-label")
-                yield Input(placeholder="gemma-4-26b-it", id="set-model")
+                yield Select([], id="set-model", allow_blank=True,
+                             prompt="choose a model")
             with Horizontal(classes="field"):
                 yield Label("Max image MB", classes="field-label")
                 yield Input(placeholder="25", id="set-maxmb")
@@ -138,7 +141,10 @@ class SettingsView(VerticalScroll):
         self.query_one("#set-steps", Input).value = str(gen["steps"])
         self.query_one("#set-cfg", Input).value = str(gen["cfg"])
         self.query_one("#set-api", Input).value = prompt.get("api_url", "")
-        self.query_one("#set-model", Input).value = prompt.get("model", "")
+        pmodel = prompt.get("model", "")
+        psel = self.query_one("#set-model", Select)
+        psel.set_options([(pmodel, pmodel)] if pmodel else [])
+        psel.value = pmodel or Select.NULL
         self.query_one("#set-maxmb", Input).value = str(
             prompt.get("max_image_mb", 25))
         refs = prompt.get("skill_refs") or []
@@ -154,6 +160,8 @@ class SettingsView(VerticalScroll):
             "viewer", config.TUI_DEFAULTS["viewer"])
         self.query_one("#settings-note", Label).update("")
         self._fetch_models(self.query_one("#set-comfy", Input).value.strip())
+        self._fetch_prompt_models(
+            self.query_one("#set-api", Input).value.strip())
 
     # ------------------------------------------------------ connection test
 
@@ -189,6 +197,10 @@ class SettingsView(VerticalScroll):
                             title="Connection test")
             else:
                 ids = PROMPT.check_server(target)
+                self._prompt_models_url = target
+                with contextlib.suppress(Exception):
+                    self.app.call_from_thread(
+                        self._apply_prompt_model_options, target, ids)
                 self.notify(f"{what} reachable - {len(ids)} model(s)",
                             title="Connection test")
         except Exception as e:  # noqa: BLE001 - report any failure
@@ -246,6 +258,37 @@ class SettingsView(VerticalScroll):
         if current is not Select.NULL:
             sel.value = current
 
+    @work(thread=True, exclusive=True, group="prompt-models")
+    def _fetch_prompt_models(self, url: str) -> None:
+        """Populate the prompt model dropdown from the API's model list."""
+        url = url.strip()
+        self._prompt_models_url = url
+        names: list[str] = []
+        if url:
+            try:
+                resp = requests.get(f"{url.rstrip('/')}/models", timeout=5)
+                if resp.status_code == 200:
+                    data = resp.json().get("data", [])
+                    names = [str(m.get("id", "")) for m in data
+                             if isinstance(m, dict) and m.get("id")]
+            except Exception:  # noqa: BLE001 - keep current options on failure
+                names = []
+        with contextlib.suppress(Exception):
+            self.app.call_from_thread(
+                self._apply_prompt_model_options, url, names)
+
+    def _apply_prompt_model_options(self, url: str, names: list[str]) -> None:
+        if url != self._prompt_models_url:
+            return
+        sel = self.query_one("#set-model", Select)
+        current = sel.value
+        opts = [(n, n) for n in names]
+        if current is not Select.NULL and str(current) not in names:
+            opts.insert(0, (str(current), str(current)))
+        sel.set_options(opts)
+        if current is not Select.NULL:
+            sel.value = current
+
     # ---------------------------------------------------------------- saving
 
     @on(Button.Pressed, "#settings-save")
@@ -292,7 +335,8 @@ class SettingsView(VerticalScroll):
         prompt["api_url"] = self.query_one("#set-api", Input).value.strip()
         if not prompt["api_url"].startswith(("http://", "https://")):
             problems.append("API URL must start with http(s)://")
-        prompt["model"] = self.query_one("#set-model", Input).value.strip()
+        pmodel = self.query_one("#set-model", Select).value
+        prompt["model"] = "" if pmodel is Select.NULL else str(pmodel)
         try:
             maxmb = float(self.query_one("#set-maxmb", Input).value or 25)
             if maxmb <= 0:
@@ -319,6 +363,8 @@ class SettingsView(VerticalScroll):
         config.save_prompt_config(prompt)
         if gen["comfy_url"] != self._models_url:
             self._fetch_models(gen["comfy_url"])
+        if prompt["api_url"] != self._prompt_models_url:
+            self._fetch_prompt_models(prompt["api_url"])
 
         note = self.query_one("#settings-note", Label)
         if problems:
